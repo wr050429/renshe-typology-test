@@ -148,18 +148,24 @@ ok("切换模式过滤掉八维和本能旧存档", stripped.p1 === undefined &&
 const Pmix = present(mixed, "ennea");
 ok("即使用混入答案呈现，单测九型仍不展示八维", !Pmix.showEight && Pmix.axes.length === 0 && Pmix.fnDone === 0);
 
-// score formula regression: none deducts 0.25, idk excluded
-const one: Ans = { e1: "none" };
-const Snone = score(one, "ennea");
-ok("都不是扣 0.25", Snone.e.e5 === 0 && Snone.en.e5 === 1 && Snone.ea.e5 === 1 && Snone.es.e5 === undefined || Snone.es.e5 === 0);
-const Sidk = score({ e1: "idk" }, "ennea");
-ok("我不知道不计分、不计入有效出现", (Sidk.ea.e5 || 0) === 0 && (Sidk.ek.e5 || 0) === 1 && Sidk.e.e5 === 0);
+// v6：已删除的备用选项（none/idk/other/fun/comfy）若残留在旧答案里，一律忽略、不崩
+const legacyAns: Ans = { e1: "none", e2: "idk", e3: "other:随手写的", p1: "fun", p2: "comfy", i1: "none" };
+let legacyOk = true; let legacyDetail: unknown = null;
+try {
+  const Sl = score(legacyAns, "all");
+  const Pl = present(legacyAns, "all");
+  legacyOk = Sl.done === 0 && Pl.done === 0 && Object.values(Sl.e).every((v) => v === 0);
+  legacyDetail = { done: Sl.done, pdone: Pl.done };
+} catch (err) { legacyOk = false; legacyDetail = String(err); }
+ok("旧存档里的 none/idk/other/fun/comfy 被忽略且不崩", legacyOk, legacyDetail);
+const ctxAns: Ans = {};
+{ const q = questionsFor("ennea")[0]; ctxAns[q.id] = "ctx:0"; const S = score(ctxAns, "ennea"); ok("看情况按 0.75 权重计入", Math.abs((S.es[q.o[0][0]] || 0) - 0.75) < 1e-9, S.es); }
 
 // pick all e4 (where present) should tend to lock 4 or at least rank it first after enough items
 const ans4: Ans = {};
 questionsFor("ennea").forEach((q) => {
   const i = q.o.findIndex((o) => o[0] === "e4");
-  ans4[q.id] = i >= 0 ? i : "none";
+  ans4[q.id] = i >= 0 ? i : 0;
 });
 const P4 = present(ans4, "ennea");
 ok("倾向 4 号时可完成九型单测", P4.done === 36);
