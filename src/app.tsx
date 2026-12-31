@@ -2,9 +2,9 @@ import { Page, useState, useMemo, useEffect, useRef, type ChangeEvent, type CSSP
 import Starfield from "./starfield";
 import { soundEnabled, setSoundEnabled, playFlip, playReveal, playNote, noteAt, playPiano } from "./sound";
 import {
-  Q, PO, FN, AXN, EN, INS, GL, AGES, DISCLAIMER, MODE_META,
-  type Ans, type Item, type PItem, type Fact, type Mode, type Presentation,
-  questionsFor, includesPlayoffs, answersForMode, present, pk2, h2hOf,
+  Q, PO, AP, FN, AXN, EN, INS, GL, AGES, DISCLAIMER, MODE_META,
+  type Ans, type Item, type PItem, type AProbe, type Fact, type Mode, type Presentation,
+  questionsFor, includesPlayoffs, includesEightProbes, answersForMode, present, pk2, h2hOf,
 } from "./model";
 import { buildReading, type Reading, type ReadingBlock } from "./profiles";
 
@@ -421,7 +421,7 @@ function Armillary(props: { reduced: boolean }) {
 }
 
 type Shot = { url: string; blob: Blob };
-type StepItem = { kind: "q"; q: Item; opts: { i: number; t: string }[] } | { kind: "p"; p: PItem; n: number };
+type StepItem = { kind: "q"; q: Item; opts: { i: number; t: string }[] } | { kind: "ap"; ap: AProbe; n: number } | { kind: "p"; p: PItem; n: number };
 const quiet: CSSProperties = { background: "transparent", border: "none", padding: 0, color: MUTED, fontFamily: SERIF, fontSize: 13.5, fontStyle: "italic", textDecoration: "underline", textUnderlineOffset: 3, cursor: "pointer" };
 
 
@@ -489,6 +489,9 @@ export default function App() {
   const setA = (id: string, v: number | string): void => { const n: Ans = { ...ans }; if (n[id] === v) delete n[id]; else n[id] = v; setAns(n); clearCard(); };
   const [stage, setStage] = useState<string>("cover");
   const [step, setStep] = useState<number>(0);
+  const [ctxOpen, setCtxOpen] = useState<boolean>(false);
+  const [otherOpen, setOtherOpen] = useState<boolean>(false);
+  const [otherDraft, setOtherDraft] = useState<string>("");
   const timer = useRef<number | null>(null);
   const topRef = useRef<HTMLDivElement | null>(null);
   const stopTimer = (): void => { if (timer.current !== null) { window.clearTimeout(timer.current); timer.current = null; } };
@@ -508,15 +511,16 @@ export default function App() {
     if (!same) setStep(0);
   };
 
-  const { top, locked, mbti, code, stack, note, gapO, gapW, fnDone, needPairs, ageNote, sketch, axes, enn, ins, warn, heading, subtitle, filePrefix, showEight, showEnnea, showInstinct, total, iS } = P;
+  const { top, locked, mbti, code, stack, note, eightEvidence, needEightProbes, gapO, gapW, fnDone, needPairs, ageNote, sketch, axes, enn, ins, warn, heading, subtitle, filePrefix, showEight, showEnnea, showInstinct, total, iS } = P;
   const nm = (k: string): string => k.slice(1);
   const h2h = (a: string, b: string): { x: number; y: number } => h2hOf(ans, a, b);
 
   const seq: StepItem[] = [
     ...order.map((row: { q: Item; opts: { i: number; t: string }[] }): StepItem => ({ kind: "q", q: row.q, opts: row.opts })),
+    ...(includesEightProbes(mode) ? needEightProbes : []).map((ap: AProbe, n: number): StepItem => ({ kind: "ap", ap, n })),
     ...(includesPlayoffs(mode) ? poOrder.filter((p: PItem) => needPairs.includes(pk2(p.a, p.b))) : []).map((p: PItem, n: number): StepItem => ({ kind: "p", p, n })),
   ];
-  const stepId = (s: StepItem): string => (s.kind === "q" ? s.q.id : s.p.id);
+  const stepId = (s: StepItem): string => (s.kind === "q" ? s.q.id : s.kind === "ap" ? s.ap.id : s.p.id);
   const unanswered = seq.map((s: StepItem, i: number) => (ans[stepId(s)] === undefined ? i : -1)).filter((i: number) => i >= 0);
   const cur = Math.min(step, Math.max(0, seq.length - 1));
   useEffect(() => { if (stage === "q" && step >= seq.length) { setStage("result"); setStep(Math.max(0, seq.length - 1)); } }, [stage, step, seq.length]);
@@ -535,7 +539,7 @@ export default function App() {
     document.addEventListener("pointerdown", onPointer);
     return () => document.removeEventListener("pointerdown", onPointer);
   }, []);
-  useEffect(() => { const el = topRef.current; if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: "start" }); }, [stage, step]);
+  useEffect(() => { setCtxOpen(false); setOtherOpen(false); setOtherDraft(""); const el = topRef.current; if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: "start" }); }, [stage, step]);
   useEffect(() => () => stopTimer(), []);
   const go = (i: number): void => { stopTimer(); playFlip(); setStep(i); setStage("q"); };
   const next = (): void => { stopTimer(); playFlip(); setStep(cur + 1); };
@@ -662,7 +666,7 @@ export default function App() {
           const three = s.kind === "q" && (s.q.g === "e" || s.q.g === "i");
           const last = cur >= seq.length - 1;
           // 本题按钮按出现顺序依次取音：选项 do/re/mi/fa，其余 chip 接着 sol/la/do′…顺延
-          const nOpt = s.kind === "q" ? s.opts.length : s.p.o.length;
+          const nOpt = s.kind === "q" ? s.opts.length : s.kind === "ap" ? s.ap.o.length : s.p.o.length;
           const nLeast = isI && s.kind === "q" && typeof a === "number" ? s.opts.filter((op: { i: number; t: string }) => op.i !== a).length : 0;
           let nbi = nOpt + nLeast;
           const bottomNote = (): number => { const n = noteAt(nbi); nbi += 1; return n; };
@@ -670,21 +674,25 @@ export default function App() {
           const noteComfy = s.kind === "q" && s.q.st ? bottomNote() : 0;
           const noteIdk = three ? bottomNote() : 0;
           const noteNone = bottomNote();
+          const allowCtx = s.kind === "q" && !isI;
+          const isCtxAns = typeof a === "string" && a.startsWith("ctx:");
+          const isOtherAns = typeof a === "string" && a.startsWith("other:");
           return (
             <div style={{ minHeight: 420 }}>
               <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", gap: "2px 12px", marginTop: 30 }}>
-                <span style={{ fontStyle: "italic", fontSize: 16, color: DIM }}>{s.kind === "q" ? `No. ${cur + 1}` : `加赛 ${romanN(s.n + 1)}`}</span>
-                <span style={tag}>{s.kind === "q" ? GL[s.q.g] : "九型 · 加赛"}</span>
+                <span style={{ fontStyle: "italic", fontSize: 16, color: DIM }}>{s.kind === "q" ? `No. ${cur + 1}` : s.kind === "ap" ? `追问 ${romanN(s.n + 1)}` : `加赛 ${romanN(s.n + 1)}`}</span>
+                <span style={tag}>{s.kind === "q" ? GL[s.q.g] : s.kind === "ap" ? "八维 · 追问" : "九型 · 加赛"}</span>
               </div>
+              {s.kind === "ap" ? <div style={{ fontSize: 13, color: MUTED, marginTop: 4 }}>候选类型接近，加问此题切分核心功能</div> : null}
               {s.kind === "p" ? <div style={{ fontSize: 13, color: MUTED, marginTop: 4 }}>只在分数差不到 15 时出现；只用来分胜负，不改选中率</div> : null}
-              <div style={{ color: INK, fontSize: "clamp(20px, 4.4vw, 26px)", lineHeight: 1.5, marginTop: 12, wordBreak: "break-word" }}>{s.kind === "q" ? s.q.s : s.p.s}</div>
+              <div style={{ color: INK, fontSize: "clamp(20px, 4.4vw, 26px)", lineHeight: 1.5, marginTop: 12, wordBreak: "break-word" }}>{s.kind === "q" ? s.q.s : s.kind === "ap" ? s.ap.s : s.p.s}</div>
               {isI ? <div style={{ fontSize: 12, letterSpacing: "0.2em", color: DIM, marginTop: 14 }}>第一步 · 最像</div> : null}
               <div style={{ marginTop: isI ? 2 : 12 }}>
                 {s.kind === "q"
                   ? s.opts.map((op: { i: number; t: string }, j: number) => (
                       <button type="button" key={op.i} data-opt onClick={() => pick(id, op.i, !isI, noteAt(j))} style={opt(a === op.i)}><span style={{ fontStyle: "italic", color: DIM, marginRight: 8 }}>{`${"abcd"[j]}.`}</span>{op.t}</button>
                     ))
-                  : s.p.o.map((o: [string, string], i: number) => (
+                  : (s.kind === "ap" ? s.ap.o : s.p.o).map((o: [string, string], i: number) => (
                       <button type="button" key={i} data-opt onClick={() => pick(id, i, true, noteAt(i))} style={opt(a === i)}><span style={{ fontStyle: "italic", color: DIM, marginRight: 8 }}>{`${"ab"[i]}.`}</span>{o[1]}</button>
                     ))}
               </div>
@@ -701,8 +709,33 @@ export default function App() {
                 {s.kind === "q" && s.q.st ? <button type="button" data-opt onClick={() => pick(id, "fun", true, noteFun)} style={chip(a === "fun")}>我做更有意思那个</button> : null}
                 {s.kind === "q" && s.q.st ? <button type="button" data-opt onClick={() => pick(id, "comfy", true, noteComfy)} style={chip(a === "comfy")}>我做更让我舒服那个</button> : null}
                 {three ? <button type="button" data-opt onClick={() => pick(id, "idk", true, noteIdk)} style={chip(a === "idk")}>我不知道</button> : null}
+                {allowCtx ? <button type="button" data-opt onClick={() => { setCtxOpen(!ctxOpen); setOtherOpen(false); }} style={chip(ctxOpen || isCtxAns)}>看情况</button> : null}
+                {s.kind === "q" ? <button type="button" data-opt onClick={() => { setOtherOpen(!otherOpen); setCtxOpen(false); }} style={chip(otherOpen || isOtherAns)}>其他…</button> : null}
                 <button type="button" data-opt onClick={() => pick(id, "none", true, noteNone)} style={chip(a === "none")}>{s.kind === "q" ? "都不是" : "都不像"}</button>
               </div>
+              {allowCtx && s.kind === "q" && ctxOpen ? (
+                <div style={{ marginTop: 12, padding: "12px 14px", border: `1px solid ${GOLD}`, background: PAPER2 }}>
+                  <div style={{ fontSize: 12, letterSpacing: "0.14em", color: GOLD }}>分场景追问 · 私下/平静时的自然默认</div>
+                  <div style={{ fontSize: 13.5, color: MUTED, marginTop: 3 }}>工作与私下不同、或压力下会切换时，选「没人盯着、不用配合任何人」时你最自然滑回的那一项（按 0.75 权重计入）：</div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+                    {s.opts.map((op: { i: number; t: string }, j: number) => (
+                      <button type="button" key={"ctx" + op.i} data-opt onClick={() => pick(id, "ctx:" + op.i, true, noteAt(j))} style={chip(a === "ctx:" + op.i)}>{`默认更像 ${"abcd"[j]}：${op.t.slice(0, 18)}${op.t.length > 18 ? "…" : ""}`}</button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              {s.kind === "q" && otherOpen ? (
+                <div style={{ marginTop: 12, padding: "12px 14px", border: `1px solid ${HAIR}`, background: PAPER2, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  <input
+                    type="text"
+                    value={otherDraft}
+                    onChange={(e: ChangeEvent<HTMLInputElement>) => setOtherDraft(e.target.value)}
+                    placeholder="写下你的真实做法（不强行归入选项）"
+                    style={{ flex: "1 1 200px", background: PAPER, border: `1px solid ${HAIR}`, color: INK, padding: "7px 10px", fontFamily: SERIF, fontSize: 14 }}
+                  />
+                  <button type="button" data-opt onClick={() => { if (otherDraft.trim()) pick(id, "other:" + otherDraft.trim(), true, noteNone); }} style={pbtn(true)}>记录并下一题</button>
+                </div>
+              ) : null}
               <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 10, marginTop: 28, paddingTop: 14, borderTop: `1px solid ${HAIR}` }}>
                 <button type="button" onClick={prev} style={pbtn(false)}>{cur === 0 ? "← 回到封面" : "← 上一题"}</button>
                 <button type="button" onClick={next} style={pbtn(true)}>{last ? "完成，看结果" : "下一题 →"}</button>
