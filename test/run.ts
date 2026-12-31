@@ -42,11 +42,11 @@ for (const [rel, pin] of Object.entries(pins)) {
 }
 
 // mode counts
-eq("合测题量", questionsFor("all").length, 101);
-eq("八维题量", questionsFor("eight").length, 47);
+eq("合测题量（核心自适应）", questionsFor("all").length, 77);
+eq("八维单测题量（含扩充）", questionsFor("eight").length, 59);
 eq("九型题量", questionsFor("ennea").length, 36);
 eq("本能题量", questionsFor("instinct").length, 18);
-ok("合测 = 三者之和", questionsFor("all").length === 47 + 36 + 18);
+ok("总题库 = 三单测之和", Q.length === 59 + 36 + 18);
 ok("合测与九型含加赛", includesPlayoffs("all") && includesPlayoffs("ennea") && !includesPlayoffs("eight") && !includesPlayoffs("instinct"));
 
 // legacy keys preserved
