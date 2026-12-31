@@ -44,16 +44,52 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxW: number): st
   return lines.length ? lines : [""];
 }
 
-function paintCard(ctx: CanvasRenderingContext2D, d: ShareCard, H: number, real: boolean): number {
-  const W = 1080, pad = 96, maxW = W - pad * 2;
-  const f = (size: number, italic?: boolean): void => { ctx.font = `${italic ? "italic " : ""}400 ${size}px ${SERIF}`; };
-  const spaced = (t: string, x: number, yy: number, sp: number, align: string): void => {
-    const chars = Array.from(t); let w = 0;
-    chars.forEach((c: string) => { w += ctx.measureText(c).width; });
-    w += sp * Math.max(0, chars.length - 1);
-    let cx = align === "left" ? x : align === "right" ? x - w : x - w / 2;
-    chars.forEach((c: string) => { ctx.fillText(c, cx, yy); cx += ctx.measureText(c).width + sp; });
-  };
+function briefShareEvidence(d: ShareCard): string[] {
+  const get = (label: string): string => { const found = d.evidence.find((e) => e.label === label); return found ? found.value : ""; };
+  const out: string[] = [];
+  const eight = get("八维");
+  if (eight) {
+    const locked = eight.match(/^主导 (\S+)（([^）]+)）与辅助 (\S+)（([^）]+)）.*直接判为 (\S+)。/);
+    if (locked) out.push("八维：" + locked[5] + "，主导 " + locked[1] + " " + locked[2] + " 分，辅助 " + locked[3] + " " + locked[4] + " 分。");
+    else {
+      const close = eight.match(/^你在 (\S+?)(?:（[^）]+）)? 与 (\S+?)(?:（[^）]+）)? 之间/);
+      out.push(close ? "八维：" + close[1] + " 排第一，" + close[2] + " 排第二。" : "八维：" + eight.split("；")[0]);
+    }
+  }
+  const ennea = get("九型");
+  if (ennea) {
+    const wing = get("翼型依据");
+    const play = wing.match(/加赛 (\d) 对 (\d) 比分 (\d+) : (\d+)/);
+    let s = "九型：" + ennea.replace(/；/g, "，");
+    if (play) s += "（翼加赛 " + play[1] + " 对 " + play[2] + "，" + play[3] + ":" + play[4] + "）";
+    out.push(s + "。");
+  }
+  const instinct = get("本能");
+  const sub = get("亚型");
+  const tail: string[] = [];
+  if (sub) {
+    const ob = d.subFacts.find((it) => it.label === "感知 O/B");
+    const ha = d.subFacts.find((it) => it.label === "判断 A/H");
+    if (ob && ha) tail.push("亚型 " + ob.value.charAt(0) + ha.value.charAt(0));
+  }
+  if (instinct) {
+    const names = instinct.split("（")[0];
+    const scores = instinct.includes("（") ? instinct.slice(instinct.indexOf("（") + 1, instinct.lastIndexOf("）")) : "";
+    tail.push("本能 " + names + (scores ? "，分数 " + scores : ""));
+  }
+  if (tail.length) out.push(tail.join("；") + "。");
+  else if (ennea) {
+    const plays = Array.from(get("三元依据").matchAll(/加赛 (\d) 对 (\d) 比分 (\d+) : (\d+)，(\d) 号胜出/g));
+    if (plays.length) out.push("三元加赛：" + plays.map((q) => q[1] + " 对 " + q[2] + " 为 " + q[3] + ":" + q[4]).join("，") + "。");
+    else out.push("三元：腹、心、脑三个中心各取分数最高的一型。");
+  }
+  return out.slice(0, 3);
+}
+
+function paintCard(ctx: CanvasRenderingContext2D, d: ShareCard, H: number, real: boolean, panels: [number, number][] = []): number {
+  const W = 1080, pad = 106, maxW = W - pad * 2;
+  const DIM = "#BCC2DE", MUTED = "#E0DAC6";
+  const f = (size: number, italic?: boolean): void => { ctx.font = `${italic ? "italic " : ""}400 ${Math.max(26, size)}px ${SERIF}`; };
   // 金色规则线：笔直的几何直线
   const rule = (yy: number, lw: number): void => {
     ctx.strokeStyle = GOLD; ctx.lineWidth = lw; ctx.lineCap = "round";
@@ -61,39 +97,85 @@ function paintCard(ctx: CanvasRenderingContext2D, d: ShareCard, H: number, real:
   };
   const cen = (t: string, yy: number): void => { ctx.fillText(t, (W - ctx.measureText(t).width) / 2, yy); };
   const figHead = (x: number, w: number, yy: number, no: string, title: string, latin: string): void => {
-    f(16); ctx.fillStyle = INK; spaced(`${no} · ${title}`, x, yy, 4, "left");
-    f(17, true); ctx.fillStyle = DIM; ctx.fillText(latin, x + w - ctx.measureText(latin).width, yy);
+    f(30); ctx.fillStyle = SUN; const name = no + " · " + title; ctx.fillText(name, x, yy);
+    const leftW = ctx.measureText(name).width;
+    f(26, true); ctx.fillStyle = DIM;
+    const rightW = ctx.measureText(latin).width;
+    if (leftW + rightW + 24 <= w) ctx.fillText(latin, x + w - rightW, yy + 3);
   };
   ctx.textBaseline = "top";
   ctx.textAlign = "left";
   if (real) {
-    const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, "#0D1230"); g.addColorStop(1, "#141B3D");
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#0D1230"; ctx.fillRect(0, 0, W, H);
     const r = rng(d.seed);
-    const n = Math.round((W * H) / 80);
-    for (let i = 0; i < n; i++) {
-      const a = 0.15 + r() * 0.6; const s = 0.6 + r() * 1.4;
-      ctx.fillStyle = r() < 0.3 ? `rgba(216,178,92,${a.toFixed(3)})` : `rgba(237,231,211,${a.toFixed(3)})`;
-      ctx.beginPath(); ctx.arc(r() * W, r() * H, s, 0, Math.PI * 2); ctx.fill();
+    const star = (x: number, yy: number, radius: number, gold: boolean): void => {
+      ctx.fillStyle = gold ? "rgba(232,200,120,0.82)" : "rgba(237,231,211,0.82)";
+      ctx.beginPath();
+      if (radius >= 4.4) {
+        for (let k = 0; k < 8; k++) {
+          const ang = -Math.PI / 2 + k * Math.PI / 4;
+          const rr = k % 2 === 0 ? radius + 1.5 : radius * 0.36;
+          const px = x + Math.cos(ang) * rr, py = yy + Math.sin(ang) * rr;
+          if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      } else ctx.arc(x, yy, radius, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    // 少量星星只放在金边与文字底板之间的两侧留白、以及底板之间的空隙里
+    const sideCount = 36;
+    for (let i = 0; i < sideCount; i++) {
+      const offset = 67 + (r() - 0.5) * 8;
+      const x = i % 2 === 0 ? offset : W - offset;
+      const yy = 90 + ((i + 0.2 + r() * 0.6) / sideCount) * (H - 180);
+      star(x, yy, [2.2, 3.1, 4.4, 2.6, 3.7][i % 5], r() < 0.4);
     }
+    for (let i = 0; i + 1 < panels.length; i++) {
+      const mid = (panels[i][1] + panels[i + 1][0]) / 2;
+      for (let k = 0; k < 3; k++) {
+        const x = pad + (k + 0.15 + r() * 0.7) * maxW / 3;
+        star(x, mid, k === 1 ? 3.2 : 2.2, k === 0);
+      }
+    }
+    panels.forEach(([a, b]: [number, number]) => {
+      ctx.fillStyle = "#161D40"; ctx.fillRect(84, a, W - 168, b - a);
+      ctx.strokeStyle = "rgba(216,178,92,0.32)"; ctx.lineWidth = 1; ctx.strokeRect(84, a, W - 168, b - a);
+    });
     ctx.strokeStyle = GOLD; ctx.lineWidth = 2; ctx.strokeRect(40, 40, W - 80, H - 80);
     ctx.lineWidth = 0.8; ctx.strokeRect(50, 50, W - 100, H - 100);
   }
-  let y = 84;
-  f(16); ctx.fillStyle = INK; spaced(d.heading || "人设类型学合测 · 轴向版", pad, y, 5, "left"); spaced("PL. I", W - pad, y, 4, "right");
-  y += 32; rule(y, 1.2);
-  y += 14; f(17, true); ctx.fillStyle = DIM; ctx.fillText(d.subtitle || "Specimen personae · 八维 × 九型 × 本能", pad, y);
-  const prog = `已答 ${d.done} / ${d.total}`; ctx.fillText(prog, W - pad - ctx.measureText(prog).width, y);
-  y += 70;
+  let y = 90;
+  let secTop = y;
+  const separate = (): void => {
+    if (!real) panels.push([secTop - 20, y + 10]);
+    y += 10 + 36 + 22;
+    secTop = y;
+  };
+  const pair = (left: string, right: string, yy: number, leftColor: string, rightColor: string): number => {
+    f(27);
+    const rw = ctx.measureText(right).width;
+    if (ctx.measureText(left).width + rw + 28 <= maxW) {
+      ctx.fillStyle = leftColor; ctx.fillText(left, pad, yy);
+      ctx.fillStyle = rightColor; ctx.fillText(right, W - pad - rw, yy);
+      return yy + 40;
+    }
+    ctx.fillStyle = leftColor;
+    wrapText(ctx, left, maxW).forEach((l: string) => { ctx.fillText(l, pad, yy); yy += 38; });
+    ctx.fillStyle = rightColor; ctx.fillText(right, W - pad - rw, yy);
+    return yy + 40;
+  };
+  y = pair(d.heading || "人设类型学合测 · 轴向版", "PL. I", y, INK, SUN);
+  y += 4; rule(y, 1.2); y += 18;
+  y = pair(d.subtitle || "Specimen personae · 八维 × 九型 × 本能", "已答 " + d.done + " / " + d.total, y, DIM, DIM);
+  y += 42;
   if (d.name) { f(36); ctx.fillStyle = MUTED; wrapText(ctx, d.name, maxW).forEach((l: string) => { cen(l, y); y += 48; }); y += 10; }
   const code = d.code || "· · · ·";
   let size = d.code ? (d.code.length <= 4 ? 190 : 118) : 120;
   f(size); while (size > 40 && ctx.measureText(code).width > maxW) { size -= 4; f(size); }
   ctx.fillStyle = d.code ? INK : DIM; cen(code, y); y += Math.round(size * 1.06);
   if (d.stack) { f(34, true); ctx.fillStyle = MUTED; wrapText(ctx, d.stack, maxW).forEach((l: string) => { cen(l, y); y += 46; }); }
-  y += 8; f(19); ctx.fillStyle = DIM;
-  wrapText(ctx, d.note, maxW - 120).forEach((l: string) => { spaced(l, W / 2, y, 3, "center"); y += 30; });
+  y += 8; f(28); ctx.fillStyle = DIM;
+  wrapText(ctx, d.note, maxW).forEach((l: string) => { cen(l, y); y += 38; });
   y += 20;
   // 标题处的小星座分隔符：五颗星，中间最亮、两边渐淡的递进式鎏金
   (() => {
@@ -115,53 +197,57 @@ function paintCard(ctx: CanvasRenderingContext2D, d: ShareCard, H: number, real:
     ctx.beginPath(); ctx.arc(W / 2, y + 10, 9, 0, Math.PI * 2); ctx.fill();
     pts.forEach(([x, yy], i) => { ctx.fillStyle = tiers[i].c; ctx.beginPath(); ctx.arc(x, yy, tiers[i].r, 0, Math.PI * 2); ctx.fill(); });
   })();
-  y += 46;
-  rule(y, 1.2); rule(y + 5, 0.6); y += 38;
+  y += 24;
   if (d.stackFns.length) {
-    figHead(pad, maxW, y, "FIG. I", "功能栈", "ordo functionum"); y += 44;
-    const n = d.stackFns.length, gp = 22, cw = (maxW - gp * (n - 1)) / n, ch = 176;
+    separate();
+    figHead(pad, maxW, y, "FIG. I", "功能栈", "ordo functionum"); y += 50;
+    const n = d.stackFns.length, gp = 16, cw = (maxW - gp * (n - 1)) / n, ch = 188;
     d.stackFns.forEach((sf, i) => {
       const x = pad + i * (cw + gp);
       const lead = i < 2;
-      ctx.strokeStyle = lead ? GOLD : "rgba(216,178,92,0.35)"; ctx.lineWidth = lead ? 1.4 : 0.8;
+      ctx.fillStyle = lead ? "#252B52" : "#1E2650"; ctx.fillRect(x, y, cw, ch);
+      ctx.strokeStyle = lead ? GOLD : "rgba(216,178,92,0.65)"; ctx.lineWidth = lead ? 1.6 : 1.1;
       ctx.strokeRect(x, y, cw, ch);
-      if (lead) { ctx.fillStyle = "rgba(232,200,120,0.07)"; ctx.fillRect(x, y, cw, ch); }
-      f(17); ctx.fillStyle = lead ? SUN : DIM; spaced(sf.role, x + 18, y + 16, 4, "left");
-      f(54); ctx.fillStyle = lead ? INK : MUTED; ctx.fillText(sf.fn, x + 18, y + 44);
-      if (sf.tag) { const fw = ctx.measureText(sf.fn).width; f(22); ctx.fillStyle = SUN; ctx.fillText(sf.tag, x + 18 + fw + 12, y + 70); }
-      const bx = x + 18, bw = cw - 36, by = y + 122;
-      ctx.fillStyle = TRACK; ctx.fillRect(bx, by, bw, 10);
-      ctx.fillStyle = lead ? GOLD : "rgba(216,178,92,0.55)"; ctx.fillRect(bx, by, bw * Math.max(0, Math.min(1, sf.v / 100)), 10);
-      f(20); ctx.fillStyle = DIM; const vs = String(Math.round(sf.v)); ctx.fillText(vs, x + cw - 18 - ctx.measureText(vs).width, y + 138);
-      if (i < n - 1) { ctx.strokeStyle = "rgba(216,178,92,0.6)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + cw + 5, y + ch / 2); ctx.lineTo(x + cw + gp - 5, y + ch / 2); ctx.stroke(); }
+      f(28); ctx.fillStyle = lead ? SUN : DIM; ctx.fillText(sf.role, x + 16, y + 16);
+      const vs = String(Math.round(sf.v));
+      f(28); ctx.fillStyle = INK; ctx.fillText(vs, x + cw - 16 - ctx.measureText(vs).width, y + 16);
+      f(52); ctx.fillStyle = INK; ctx.fillText(sf.fn, x + 16, y + 60);
+      if (sf.tag) { const fw = ctx.measureText(sf.fn).width; f(28); ctx.fillStyle = SUN; ctx.fillText(sf.tag, x + 16 + fw + 12, y + 80); }
+      const bx = x + 16, bw = cw - 32, by = y + 142;
+      ctx.fillStyle = "#353E70"; ctx.fillRect(bx, by, bw, 12);
+      ctx.fillStyle = lead ? GOLD : "#CDB477"; ctx.fillRect(bx, by, bw * Math.max(0, Math.min(1, sf.v / 100)), 12);
     });
-    y += ch + 26;
+    y += ch + 8;
   }
   if (d.axes.length) {
-    figHead(pad, maxW, y, "FIG. II", "功能轴", "axes functionum"); y += 46;
+    separate();
+    figHead(pad, maxW, y, "FIG. II", "功能轴", "axes functionum"); y += 52;
     d.axes.forEach((ax: { label: string; value: number }) => {
-      f(26, true); ctx.fillStyle = INK; ctx.fillText(ax.label, pad, y);
-      const val = String(Math.round(ax.value)); f(26); ctx.fillText(val, W - pad - ctx.measureText(val).width, y);
-      const bx = pad + 140, bw = maxW - 140 - 76, by = y + 7, bh = 16;
-      ctx.fillStyle = TRACK; ctx.fillRect(bx, by, bw, bh);
+      f(28, true); ctx.fillStyle = INK; ctx.fillText(ax.label, pad, y);
+      const val = String(Math.round(ax.value)); f(28); ctx.fillText(val, W - pad - ctx.measureText(val).width, y);
+      const bx = pad + 158, bw = maxW - 158 - 80, by = y + 9, bh = 16;
+      ctx.fillStyle = "#303864"; ctx.fillRect(bx, by, bw, bh);
       ctx.fillStyle = GOLD; ctx.fillRect(bx, by, bw * Math.max(0, Math.min(1, ax.value / 100)), bh);
       ctx.strokeStyle = GOLD; ctx.lineWidth = 0.8; ctx.strokeRect(bx, by, bw, bh);
       ctx.fillStyle = "rgba(216,178,92,0.5)";
       [0.25, 0.5, 0.75].forEach((t: number) => { ctx.fillRect(bx + bw * t, by - 6, 1, 6); ctx.fillRect(bx + bw * t, by + bh, 1, 6); });
       y += 54;
     });
-    y += 10; rule(y, 0.6); y += 36;
+    y += 8;
   }
   if (d.subFacts.length) {
-    figHead(pad, maxW, y, "FIG. S", "64型亚型", "subtypus O/B · H/A"); y += 48;
+    separate();
+    figHead(pad, maxW, y, "FIG. S", "64型亚型", "subtypus O/B · H/A"); y += 52;
     d.subFacts.forEach((it: Fact) => {
-      f(15); ctx.fillStyle = DIM; spaced(it.label, pad, y, 3, "left"); y += 24;
-      f(26); ctx.fillStyle = INK; wrapText(ctx, it.value, maxW).forEach((l: string) => { ctx.fillText(l, pad, y); y += 36; });
-      y += 12;
+      const labelW = 190;
+      f(29); const vals = wrapText(ctx, it.value, maxW - labelW);
+      f(28); ctx.fillStyle = DIM; ctx.fillText(it.label, pad, y);
+      f(29); vals.forEach((l: string) => { ctx.fillStyle = INK; ctx.fillText(l, pad + labelW, y); y += 40; });
+      y += 10;
     });
-    y += 4; rule(y, 0.6); y += 34;
   }
-  const gap = 56, both = !!d.ennea && !!d.instinct;
+  if (d.ennea || d.instinct || d.ins.length) separate();
+  const gap = 40, both = !!d.ennea && !!d.instinct;
   const colW = both ? (maxW - gap) / 2 : maxW;
   const y0 = y;
   const ring = (cx: number, cy: number, r: number, dash?: boolean): void => {
@@ -185,7 +271,7 @@ function paintCard(ctx: CanvasRenderingContext2D, d: ShareCard, H: number, real:
       if (isMain) { ctx.fillStyle = "rgba(232,200,120,0.2)"; ctx.beginPath(); ctx.arc(x, yy, 13, 0, Math.PI * 2); ctx.fill(); }
       ctx.fillStyle = isMain ? SUN : "#EDE7D3"; ctx.beginPath(); ctx.arc(x, yy, isMain ? 5 : 3, 0, Math.PI * 2); ctx.fill();
       const [lx, ly] = pt(n, R + 22);
-      ctx.textAlign = "center"; f(24); ctx.fillStyle = isMain ? SUN : INK; ctx.fillText(String(n), lx, ly - 14);
+      ctx.textAlign = "center"; f(30); ctx.fillStyle = SUN; ctx.fillText(String(n), lx, ly - 16);
       ctx.textAlign = "left";
     });
   };
@@ -202,33 +288,34 @@ function paintCard(ctx: CanvasRenderingContext2D, d: ShareCard, H: number, real:
       const [x, yy] = pt(j, 12 + (R - 12) * (val(k) / 100));
       if (top1) { ctx.fillStyle = "rgba(232,200,120,0.2)"; ctx.beginPath(); ctx.arc(x, yy, 13, 0, Math.PI * 2); ctx.fill(); }
       ctx.fillStyle = top1 ? SUN : GOLD; ctx.beginPath(); ctx.arc(x, yy, top1 ? 5 : 3.5, 0, Math.PI * 2); ctx.fill();
-      const [lx, ly] = pt(j, R + 26);
-      ctx.textAlign = "center"; f(22); ctx.fillStyle = top1 ? SUN : INK; ctx.fillText(k, lx, ly - 12);
-      f(15); ctx.fillStyle = DIM; ctx.fillText(String(Math.round(val(k))), lx, ly + 12);
+      const [lx, ly0] = pt(j, R + 32);
+      const ly = j === 0 ? ly0 - 12 : ly0 + 28;
+      ctx.textAlign = "center"; f(30); ctx.fillStyle = SUN; ctx.fillText(k, lx, ly - 34);
+      f(27); ctx.fillStyle = INK; ctx.fillText(String(Math.round(val(k))), lx, ly);
       ctx.textAlign = "left";
     });
   };
   const factsCol = (x: number, yy: number, items: Fact[]): number => {
     items.forEach((it: Fact) => {
-      f(15); ctx.fillStyle = DIM; spaced(it.label, x, yy, 3, "left"); yy += 24;
-      f(28); ctx.fillStyle = INK; wrapText(ctx, it.value, colW).forEach((l: string) => { ctx.fillText(l, x, yy); yy += 38; });
+      f(27); ctx.fillStyle = DIM; ctx.fillText(it.label, x, yy); yy += 36;
+      f(32); ctx.fillStyle = INK; wrapText(ctx, it.value, colW).forEach((l: string) => { ctx.fillText(l, x, yy); yy += 42; });
       yy += 12;
     });
     return yy;
   };
   if (d.ennea || d.instinct) {
-    const chartH = 400;
+    const chartH = 440;
     let yl = y0, yr = y0;
     if (d.ennea) {
       const x = pad;
       figHead(x, colW, y0, "FIG. III", "九型", "enneagramma");
-      drawEnnea(x + colW / 2, y0 + 48 + chartH / 2 - 6, Math.min(146, colW / 2 - 44), d.ennea.v, d.ennea.main);
+      drawEnnea(x + colW / 2, y0 + 48 + chartH / 2 - 6, Math.min(140, colW / 2 - 48), d.ennea.v, d.ennea.main);
       yl = factsCol(x, y0 + 48 + chartH, d.enn);
     }
     if (d.instinct) {
       const x = both ? pad + colW + gap : pad;
       figHead(x, colW, y0, "FIG. IV", "本能", "instinctus");
-      drawInst(x + colW / 2, y0 + 48 + chartH / 2 - 6, Math.min(136, colW / 2 - 54), d.instinct.v, d.instinct.order);
+      drawInst(x + colW / 2, y0 + 48 + chartH / 2 - 6, Math.min(128, colW / 2 - 80), d.instinct.v, d.instinct.order);
       yr = factsCol(x, y0 + 48 + chartH, d.ins);
     }
     if (both) { ctx.fillStyle = "rgba(216,178,92,0.35)"; ctx.fillRect(pad + colW + gap / 2, y0, 0.8, Math.max(yl, yr) - y0 - 14); }
@@ -237,38 +324,42 @@ function paintCard(ctx: CanvasRenderingContext2D, d: ShareCard, H: number, real:
     figHead(pad, maxW, y, "FIG. IV", "本能", "instinctus"); y += 48;
     y = factsCol(pad, y, d.ins) + 6;
   }
+  separate();
   if (d.evidence.length) {
-    rule(y, 0.6); y += 28;
-    figHead(pad, maxW, y, "NOTA", "判定依据", "indicia"); y += 42;
-    d.evidence.forEach((it) => {
-      f(15); ctx.fillStyle = DIM; spaced(it.label, pad, y, 3, "left"); y += 24;
-      f(21); ctx.fillStyle = INK; wrapText(ctx, it.value, maxW).forEach((l: string) => { ctx.fillText(l, pad, y); y += 31; });
-      y += 10;
+    figHead(pad, maxW, y, "NOTA", "判定依据", "indicia"); y += 52;
+    briefShareEvidence(d).forEach((line: string) => {
+      f(28);
+      wrapText(ctx, line, maxW - 24).forEach((l: string, i: number) => {
+        if (i === 0) { ctx.fillStyle = GOLD; ctx.beginPath(); ctx.arc(pad + 5, y + 15, 3.5, 0, Math.PI * 2); ctx.fill(); }
+        ctx.fillStyle = "#E0DAC6"; ctx.fillText(l, pad + 24, y); y += 40;
+      });
+      y += 8;
     });
+    y += 2;
   }
-  f(16, true); ctx.fillStyle = DIM;
-  wrapText(ctx, "详细解读见原页，本图只保留测量结果。", maxW).forEach((l: string) => { ctx.fillText(l, pad, y); y += 26; });
-  y += 8;
+  f(26); ctx.fillStyle = DIM;
+  wrapText(ctx, "完整判定依据与详细解读见原页。", maxW).forEach((l: string) => { ctx.fillText(l, pad, y); y += 36; });
   if (d.warns.length) {
-    rule(y, 0.6); y += 28;
-    f(16); ctx.fillStyle = WARN; spaced("※ 提醒 · CAVEAT", pad, y, 4, "left"); y += 38;
-    f(21);
-    d.warns.forEach((w: string) => { ctx.fillText("—", pad, y); wrapText(ctx, w, maxW - 32).forEach((l: string) => { ctx.fillText(l, pad + 32, y); y += 32; }); y += 8; });
-    y += 6;
+    y += 12; rule(y, 0.6); y += 24;
+    f(28); ctx.fillStyle = "#F2A99C"; ctx.fillText("※ 提醒 · CAVEAT", pad, y); y += 42;
+    f(27);
+    d.warns.forEach((w: string) => { wrapText(ctx, w, maxW).forEach((l: string) => { ctx.fillStyle = "#F2C2B8"; ctx.fillText(l, pad, y); y += 38; }); y += 8; });
   }
-  y += 14; rule(y, 1.2); y += 20;
-  f(17, true); ctx.fillStyle = DIM; ctx.fillText(d.footer, pad, y);
-  const rt = "本图在本机生成，结果未上传"; f(16); ctx.fillText(rt, W - pad - ctx.measureText(rt).width, y);
-  return y + 100;
+  y += 14; rule(y, 1.2); y += 22;
+  f(26); ctx.fillStyle = INK; ctx.fillText(d.footer, pad, y); y += 40;
+  f(26); ctx.fillStyle = DIM; ctx.fillText("本图在本机生成，结果未上传", pad, y); y += 34;
+  if (!real) panels.push([secTop - 20, y + 18]);
+  return y + 18 + 70;
 }
 
 function drawResultCard(d: ShareCard): HTMLCanvasElement {
   const scratch = document.createElement("canvas"); scratch.width = 1080; scratch.height = 200;
   const m = scratch.getContext("2d"); if (!m) throw new Error("canvas");
-  const H = Math.ceil(paintCard(m, d, 0, false));
+  const panels: [number, number][] = [];
+  const H = Math.ceil(paintCard(m, d, 0, false, panels));
   const dpr = 2; const c = document.createElement("canvas"); c.width = 1080 * dpr; c.height = H * dpr;
   const ctx = c.getContext("2d"); if (!ctx) throw new Error("canvas");
-  ctx.scale(dpr, dpr); paintCard(ctx, d, H, true);
+  ctx.scale(dpr, dpr); paintCard(ctx, d, H, true, panels);
   return c;
 }
 
