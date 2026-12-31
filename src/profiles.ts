@@ -552,8 +552,11 @@ export function buildReading(P: Presentation): Reading | null {
     const ev = P.eRank.slice(0, 4).map((k) => `${k.slice(1)} 号 ${P.R.e[k]} 分（有效出现 ${P.R.ea[k] || 0}）`).join("，") || "还没有达到排名门槛的型";
     measured.push({ label: "九型作答", value: `已答 ${P.eDone}/${P.eTotal}（加赛需至少 ${P.eReadyAt} 题）` });
     measured.push({ label: "九型主型", value: P.mainTxt });
-    measured.push({ label: "翼型", value: P.wingTxt || "主型未锁，不判翼" });
+    measured.push({ label: "翼型", value: P.wingTxt || "尚未判定" });
+    if (P.coreEvidence) measured.push({ label: "主型依据", value: P.coreEvidence });
     measured.push({ label: "三元", value: P.tri || "尚未归纳" });
+    if (P.triEvidence) measured.push({ label: "三元依据", value: P.triEvidence });
+    if (P.wingEvidence) measured.push({ label: "翼型依据", value: P.wingEvidence });
     measured.push({ label: "接近的候选与证据", value: ev });
     if (P.viaPO) measured.push({ label: "锁定途径", value: "主型由加赛对局分出，选中率本身并未改写。" });
     if (P.needPairs.length) measured.push({ label: "加赛对局", value: P.needPairs.map((k) => k.replace("e", "").replace("-e", " 对 ")).join("；") });
@@ -567,27 +570,8 @@ export function buildReading(P: Presentation): Reading | null {
       });
     } else if (P.eMain) {
       if (certainty !== "provisional") certainty = "locked";
-      const wingFocus = P.wingLocked && P.wingTxt ? ("e" + P.wingTxt.replace("（加赛）", "").split("w")[1]) : "";
+      const wingFocus = P.wingTxt && P.wingTxt.includes("w") ? ("e" + P.wingTxt.split("w")[1]) : "";
       blocks.push(enneaBlock(P.eMain, true, wingFocus && ENNEA_PROFILES["e" + wingFocus.slice(1)] ? ("e" + wingFocus.replace(/\D/g, "")) : ""));
-      if (!P.wingLocked) {
-        blocks.push({
-          id: "wing-open",
-          title: "翼型尚未锁定",
-          badge: "暂不判定",
-          locked: false,
-          sections: [{ title: "说明", body: P.wingTxt + " 两翼分差小于 15 分，对照下方主型档案里的两翼行为差异即可分辨。" }],
-        });
-      }
-      const openCenters = P.triParts.filter((t) => !t.lock);
-      if (openCenters.length) {
-        blocks.push({
-          id: "tri-open",
-          title: "三元中尚有未锁定的中心",
-          badge: "暂不判定",
-          locked: false,
-          sections: [{ title: "说明", body: "括号项表示该中心前两型分差不足 15 分，需对照两型核心动机区分。" }],
-        });
-      }
     } else {
       certainty = "provisional";
       const cands = (P.cont.length ? P.cont : P.eRank.slice(0, 2));
@@ -597,9 +581,24 @@ export function buildReading(P: Presentation): Reading | null {
         title: "为什么还不能定主型",
         badge: "候选",
         locked: false,
-        sections: [{ title: "说明", body: `${P.mainTxt} 领先不足 ${GAP} 分，或加赛尚未分出胜负。上面几份档案是接近的候选人，不是并列的「你同时是这些型」。请对照动机，直接按你在冲突与压力下的第一动机核对。` }],
+        sections: [{ title: "说明", body: `${P.coreEvidence || P.mainTxt} 上面几份档案是分数接近的对照，不是并列的「你同时是这些型」。` }],
       });
     }
+  }
+
+  if (P.showEnnea && P.tri) {
+      blocks.push({
+        id: "tri",
+        title: `三元 ${P.tri} · 翼 ${P.wingTxt}`,
+        badge: "三元",
+        locked: true,
+        sections: [
+          { title: "三元", body: `${P.tri}：腹中心（8/9/1）、心中心（2/3/4）、脑中心（5/6/7）各取一型，按分数从高到低排列。` },
+          { title: "各中心判定", body: P.triParts.map((t) => t.why).join("\n") },
+          { title: "翼型", body: P.wingEvidence },
+            ...(P.coreEvidence ? [{ title: "主型", body: P.coreEvidence }] : []),
+        ],
+      });
   }
 
   if (P.showInstinct) {

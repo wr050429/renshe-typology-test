@@ -525,6 +525,8 @@ const STACK_LINES: [number, number][] = [[1, 4], [2, 7], [3, 6], [5, 8], [8, 1],
 
 const rise = (reduced: boolean, delay = 0): CSSProperties => (reduced ? {} : { animation: `resRise 0.7s ease-out ${delay}s both` });
 const RESULT_CSS = `@keyframes resRise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.res-hero-text { container-type: inline-size; min-width: 0; }
+.res-code { white-space: nowrap; line-height: 1.02; letter-spacing: 0.03em; margin-top: 8px; }
 .res-hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 10px 28px; align-items: center; }
 .res-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 34px; }
 .res-stack { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
@@ -816,17 +818,20 @@ export default function App() {
   if (P.subStack) P.subStack.split(" · ").forEach((tok: string) => { const mm = tok.match(/^([NSns][ei]|[TFtf][ei])-([OBAH?])$/); if (mm) stackTags[mm[1]] = mm[2]; });
   const eightReady = showEight && !!code;
   const heroKicker = showEight ? (code.includes("-") ? "64 型编码" : "十六型") : showSubtype ? "荣格斯亚型" : showEnnea ? "九型主型" : "本能堆叠";
-  const heroSize = !code ? "clamp(56px, 14vw, 100px)" : code.length <= 4 ? "clamp(64px, 15vw, 112px)" : code.length <= 8 ? "clamp(46px, 11vw, 84px)" : "clamp(34px, 8vw, 60px)";
+  const heroSize = !code ? "min(100px, 40cqi)" : code.length <= 4 ? "min(112px, 46cqi)" : code.length <= 7 ? "min(84px, 19cqi)" : code.length <= 9 ? "min(72px, 15cqi)" : "min(60px, 11cqi)";
   const heroSub = stack;
   const heroChips: { label: string; value: string }[] = [];
   if (showEight && eightReady) heroChips.push({ label: "八维", value: locked ? top.t : mbti });
   if (showSubtype && P.subCode) heroChips.push({ label: "亚型", value: P.subLocked ? P.subCode : `${P.subCode}（未定）` });
-  if (showEnnea && P.mainTxt) heroChips.push({ label: "九型", value: P.eMain ? `${P.eMain.slice(1)} 号${P.wingLocked ? " · " + P.wingTxt.replace("（加赛）", "") : ""}` : P.mainTxt });
+  if (showEnnea && P.mainTxt) heroChips.push({ label: "九型", value: P.eShown ? `${P.eShown.slice(1)} 号${P.wingTxt ? " · " + P.wingTxt : ""}` : P.mainTxt });
   if (showInstinct && P.iTxt) heroChips.push({ label: "本能", value: P.iTxt });
   const evidenceRows: { label: string; value: string }[] = [];
   if (showEight && eightEvidence) evidenceRows.push({ label: "八维", value: eightEvidence });
   if (showSubtype && subEvidence) evidenceRows.push({ label: "亚型", value: subEvidence });
   if (showEnnea && P.mainTxt) evidenceRows.push({ label: "九型", value: `${P.mainTxt}${P.wingTxt ? `；翼 ${P.wingTxt}` : ""}${P.tri ? `；三元 ${P.tri}` : ""}` });
+  if (showEnnea && P.coreEvidence) evidenceRows.push({ label: "主型依据", value: P.coreEvidence });
+  if (showEnnea && P.wingEvidence) evidenceRows.push({ label: "翼型依据", value: P.wingEvidence });
+  if (showEnnea && P.triEvidence) evidenceRows.push({ label: "三元依据", value: P.triEvidence });
   if (showInstinct && P.iTxt) evidenceRows.push({ label: "本能", value: `${P.iTxt}（${iS.map((k: string) => `${k} ${R.i[k]}`).join(" / ")}）` });
   const stackFns = showEight && fnDone >= 20 ? top.s.map((fn: string, i: number) => ({ fn, role: ROLE_CN[i], v: Math.round(R.f[fn] || 0), tag: stackTags[fn] && stackTags[fn] !== "?" ? stackTags[fn] : "" })) : [];
 
@@ -1029,10 +1034,10 @@ export default function App() {
               <div style={{ minWidth: 0 }}>
                 <StarMap f={R.f} e={R.e} i={R.i} stack={showEight ? top.s : []} showF={showEight} showE={showEnnea} showI={showInstinct} />
               </div>
-              <div style={{ minWidth: 0, textAlign: "center", padding: "6px 0 4px" }}>
+              <div className="res-hero-text" style={{ minWidth: 0, textAlign: "center", padding: "6px 0 4px" }}>
                 <div style={{ fontSize: 12, letterSpacing: "0.3em", color: DIM }}>{heroKicker}</div>
                 {name.trim() ? <div style={{ fontSize: 20, color: MUTED, marginTop: 10, wordBreak: "break-word" }}>{name.trim()}</div> : null}
-                <div style={{ fontSize: heroSize, lineHeight: 1.02, letterSpacing: "0.04em", marginTop: 8, color: code ? INK : DIM, wordBreak: "break-word", whiteSpace: code.length <= 8 ? "nowrap" : "normal", textShadow: code ? "0 0 28px rgba(232,200,120,0.22)" : undefined }}>{code || "· · · ·"}</div>
+                <div className="res-code" style={{ fontSize: heroSize, color: code ? INK : DIM, textShadow: code ? "0 0 28px rgba(232,200,120,0.22)" : undefined }}>{code || "· · · ·"}</div>
                 {heroSub ? <div style={{ fontStyle: "italic", fontSize: 19, color: MUTED, marginTop: 10, wordBreak: "break-word" }}>{heroSub}</div> : null}
                 <StarDivider />
                 <div style={{ fontSize: 12.5, letterSpacing: "0.18em", color: DIM, marginTop: 12, lineHeight: 1.7 }}>{note}</div>
