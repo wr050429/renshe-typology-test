@@ -4,7 +4,7 @@ import { soundEnabled, setSoundEnabled, playFlip, playReveal, playNote, noteAt, 
 import {
   Q, PO, AP, SP, FN, AXN, EN, INS, GL, AGES, DISCLAIMER, MODE_META,
   type Ans, type Item, type PItem, type AProbe, type SProbe, type Fact, type Mode, type Presentation,
-  questionsFor, includesPlayoffs, includesEightProbes, includesSubtypeProbes, answersForMode, present, pk2, h2hOf,
+  questionsFor, includesPlayoffs, includesEightProbes, includesSubtypeProbes, answersForMode, present, pk2, h2hOf, isAnswered,
 } from "./model";
 import { buildReading, type Reading, type ReadingBlock } from "./profiles";
 
@@ -16,7 +16,7 @@ const HAIR = "rgba(216,178,92,0.25)";
 const SERIF = 'Georgia, "Times New Roman", "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif';
 const SITE = "wr050429.github.io/renshe-typology-test";
 
-type ShareCard = { name: string; code: string; stack: string; note: string; heading: string; subtitle: string; axes: { label: string; value: number }[]; subFacts: Fact[]; enn: Fact[]; ins: Fact[]; warns: string[]; footer: string; done: number; total: number; seed: number };
+type ShareCard = { name: string; code: string; stack: string; note: string; heading: string; subtitle: string; axes: { label: string; value: number }[]; subFacts: Fact[]; enn: Fact[]; ins: Fact[]; warns: string[]; footer: string; done: number; total: number; seed: number; stackFns: { fn: string; role: string; v: number; tag: string }[]; ennea: { v: Record<string, number>; main: string } | null; instinct: { v: Record<string, number>; order: string[] } | null; evidence: { label: string; value: string }[] };
 
 function hashStr(s: string): number { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
@@ -117,14 +117,34 @@ function paintCard(ctx: CanvasRenderingContext2D, d: ShareCard, H: number, real:
   })();
   y += 46;
   rule(y, 1.2); rule(y + 5, 0.6); y += 38;
+  if (d.stackFns.length) {
+    figHead(pad, maxW, y, "FIG. I", "功能栈", "ordo functionum"); y += 44;
+    const n = d.stackFns.length, gp = 22, cw = (maxW - gp * (n - 1)) / n, ch = 176;
+    d.stackFns.forEach((sf, i) => {
+      const x = pad + i * (cw + gp);
+      const lead = i < 2;
+      ctx.strokeStyle = lead ? GOLD : "rgba(216,178,92,0.35)"; ctx.lineWidth = lead ? 1.4 : 0.8;
+      ctx.strokeRect(x, y, cw, ch);
+      if (lead) { ctx.fillStyle = "rgba(232,200,120,0.07)"; ctx.fillRect(x, y, cw, ch); }
+      f(17); ctx.fillStyle = lead ? SUN : DIM; spaced(sf.role, x + 18, y + 16, 4, "left");
+      f(54); ctx.fillStyle = lead ? INK : MUTED; ctx.fillText(sf.fn, x + 18, y + 44);
+      if (sf.tag) { const fw = ctx.measureText(sf.fn).width; f(22); ctx.fillStyle = SUN; ctx.fillText(sf.tag, x + 18 + fw + 12, y + 70); }
+      const bx = x + 18, bw = cw - 36, by = y + 122;
+      ctx.fillStyle = TRACK; ctx.fillRect(bx, by, bw, 10);
+      ctx.fillStyle = lead ? GOLD : "rgba(216,178,92,0.55)"; ctx.fillRect(bx, by, bw * Math.max(0, Math.min(1, sf.v / 100)), 10);
+      f(20); ctx.fillStyle = DIM; const vs = String(Math.round(sf.v)); ctx.fillText(vs, x + cw - 18 - ctx.measureText(vs).width, y + 138);
+      if (i < n - 1) { ctx.strokeStyle = "rgba(216,178,92,0.6)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + cw + 5, y + ch / 2); ctx.lineTo(x + cw + gp - 5, y + ch / 2); ctx.stroke(); }
+    });
+    y += ch + 26;
+  }
   if (d.axes.length) {
-    figHead(pad, maxW, y, "FIG. I", "功能轴", "axes functionum"); y += 46;
-    d.axes.forEach((a: { label: string; value: number }) => {
-      f(26, true); ctx.fillStyle = INK; ctx.fillText(a.label, pad, y);
-      const val = String(Math.round(a.value)); f(26); ctx.fillText(val, W - pad - ctx.measureText(val).width, y);
+    figHead(pad, maxW, y, "FIG. II", "功能轴", "axes functionum"); y += 46;
+    d.axes.forEach((ax: { label: string; value: number }) => {
+      f(26, true); ctx.fillStyle = INK; ctx.fillText(ax.label, pad, y);
+      const val = String(Math.round(ax.value)); f(26); ctx.fillText(val, W - pad - ctx.measureText(val).width, y);
       const bx = pad + 140, bw = maxW - 140 - 76, by = y + 7, bh = 16;
       ctx.fillStyle = TRACK; ctx.fillRect(bx, by, bw, bh);
-      ctx.fillStyle = GOLD; ctx.fillRect(bx, by, bw * Math.max(0, Math.min(1, a.value / 100)), bh);
+      ctx.fillStyle = GOLD; ctx.fillRect(bx, by, bw * Math.max(0, Math.min(1, ax.value / 100)), bh);
       ctx.strokeStyle = GOLD; ctx.lineWidth = 0.8; ctx.strokeRect(bx, by, bw, bh);
       ctx.fillStyle = "rgba(216,178,92,0.5)";
       [0.25, 0.5, 0.75].forEach((t: number) => { ctx.fillRect(bx + bw * t, by - 6, 1, 6); ctx.fillRect(bx + bw * t, by + bh, 1, 6); });
@@ -141,29 +161,90 @@ function paintCard(ctx: CanvasRenderingContext2D, d: ShareCard, H: number, real:
     });
     y += 4; rule(y, 0.6); y += 34;
   }
-  const gap = 56, both = d.enn.length > 0 && d.ins.length > 0;
+  const gap = 56, both = !!d.ennea && !!d.instinct;
   const colW = both ? (maxW - gap) / 2 : maxW;
   const y0 = y;
-  const col = (x: number, yy: number, no: string, title: string, latin: string, items: Fact[]): number => {
-    if (!items.length) return yy;
-    figHead(x, colW, yy, no, title, latin); yy += 48;
+  const ring = (cx: number, cy: number, r: number, dash?: boolean): void => {
+    ctx.strokeStyle = "rgba(216,178,92,0.2)"; ctx.lineWidth = 0.8; ctx.setLineDash(dash ? [3, 6] : []);
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+  };
+  const drawEnnea = (cx: number, cy: number, R: number, v: Record<string, number>, main: string): void => {
+    const order = [9, 1, 2, 3, 4, 5, 6, 7, 8];
+    const pt = (n: number, r: number): [number, number] => { const an = ((-90 + order.indexOf(n) * 40) * Math.PI) / 180; return [cx + r * Math.cos(an), cy + r * Math.sin(an)]; };
+    const val = (n: number): number => Math.max(0, Math.min(100, v["e" + n] || 0));
+    ring(cx, cy, R + 26); [0.25, 0.5, 0.75].forEach((t) => ring(cx, cy, 16 + (R - 16) * t, true)); ring(cx, cy, R);
+    const lines: [number, number][] = [[1, 4], [2, 7], [3, 6], [5, 8], [8, 1], [1, 7], [7, 5], [5, 2], [2, 4], [4, 3], [3, 6], [6, 8]];
+    ctx.strokeStyle = "rgba(216,178,92,0.3)"; ctx.lineWidth = 0.9;
+    lines.forEach(([p, q]) => { const [x1, y1] = pt(p, R); const [x2, y2] = pt(q, R); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); });
+    ctx.beginPath();
+    order.forEach((n, i) => { const [x, yy] = pt(n, 16 + (R - 16) * (val(n) / 100)); if (i === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy); });
+    ctx.closePath(); ctx.fillStyle = "rgba(216,178,92,0.16)"; ctx.fill(); ctx.strokeStyle = SUN; ctx.lineWidth = 1.4; ctx.stroke();
+    order.forEach((n) => {
+      const isMain = main === "e" + n;
+      const [x, yy] = pt(n, 16 + (R - 16) * (val(n) / 100));
+      if (isMain) { ctx.fillStyle = "rgba(232,200,120,0.2)"; ctx.beginPath(); ctx.arc(x, yy, 13, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = isMain ? SUN : "#EDE7D3"; ctx.beginPath(); ctx.arc(x, yy, isMain ? 5 : 3, 0, Math.PI * 2); ctx.fill();
+      const [lx, ly] = pt(n, R + 22);
+      ctx.textAlign = "center"; f(24); ctx.fillStyle = isMain ? SUN : INK; ctx.fillText(String(n), lx, ly - 14);
+      ctx.textAlign = "left";
+    });
+  };
+  const drawInst = (cx: number, cy: number, R: number, v: Record<string, number>, order: string[]): void => {
+    const keys = ["sp", "so", "sx"];
+    const pt = (j: number, r: number): [number, number] => { const an = ((-90 + j * 120) * Math.PI) / 180; return [cx + r * Math.cos(an), cy + r * Math.sin(an)]; };
+    const val = (k: string): number => Math.max(0, Math.min(100, v[k] || 0));
+    [0.33, 0.66].forEach((t) => { ctx.strokeStyle = "rgba(216,178,92,0.2)"; ctx.lineWidth = 0.8; ctx.setLineDash([3, 6]); ctx.beginPath(); keys.forEach((_, j) => { const [x, yy] = pt(j, 12 + (R - 12) * t); if (j === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy); }); ctx.closePath(); ctx.stroke(); ctx.setLineDash([]); });
+    ctx.strokeStyle = "rgba(216,178,92,0.3)"; ctx.lineWidth = 0.9; ctx.beginPath(); keys.forEach((_, j) => { const [x, yy] = pt(j, R); if (j === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy); }); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); keys.forEach((k, j) => { const [x, yy] = pt(j, 12 + (R - 12) * (val(k) / 100)); if (j === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy); }); ctx.closePath();
+    ctx.fillStyle = "rgba(216,178,92,0.16)"; ctx.fill(); ctx.strokeStyle = SUN; ctx.lineWidth = 1.4; ctx.stroke();
+    keys.forEach((k, j) => {
+      const top1 = order[0] === k;
+      const [x, yy] = pt(j, 12 + (R - 12) * (val(k) / 100));
+      if (top1) { ctx.fillStyle = "rgba(232,200,120,0.2)"; ctx.beginPath(); ctx.arc(x, yy, 13, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = top1 ? SUN : GOLD; ctx.beginPath(); ctx.arc(x, yy, top1 ? 5 : 3.5, 0, Math.PI * 2); ctx.fill();
+      const [lx, ly] = pt(j, R + 26);
+      ctx.textAlign = "center"; f(22); ctx.fillStyle = top1 ? SUN : INK; ctx.fillText(k, lx, ly - 12);
+      f(15); ctx.fillStyle = DIM; ctx.fillText(String(Math.round(val(k))), lx, ly + 12);
+      ctx.textAlign = "left";
+    });
+  };
+  const factsCol = (x: number, yy: number, items: Fact[]): number => {
     items.forEach((it: Fact) => {
       f(15); ctx.fillStyle = DIM; spaced(it.label, x, yy, 3, "left"); yy += 24;
       f(28); ctx.fillStyle = INK; wrapText(ctx, it.value, colW).forEach((l: string) => { ctx.fillText(l, x, yy); yy += 38; });
-      yy += 14;
+      yy += 12;
     });
     return yy;
   };
-  let yl = y0, yr = y0;
-  if (d.enn.length && d.ins.length) {
-    yl = col(pad, y0, "FIG. II", "九型", "enneagramma", d.enn);
-    yr = col(pad + colW + gap, y0, "FIG. III", "本能", "instinctus", d.ins);
-    ctx.fillStyle = "rgba(216,178,92,0.35)"; ctx.fillRect(pad + colW + gap / 2, y0, 0.8, Math.max(yl, yr) - y0 - 14);
+  if (d.ennea || d.instinct) {
+    const chartH = 400;
+    let yl = y0, yr = y0;
+    if (d.ennea) {
+      const x = pad;
+      figHead(x, colW, y0, "FIG. III", "九型", "enneagramma");
+      drawEnnea(x + colW / 2, y0 + 48 + chartH / 2 - 6, Math.min(146, colW / 2 - 44), d.ennea.v, d.ennea.main);
+      yl = factsCol(x, y0 + 48 + chartH, d.enn);
+    }
+    if (d.instinct) {
+      const x = both ? pad + colW + gap : pad;
+      figHead(x, colW, y0, "FIG. IV", "本能", "instinctus");
+      drawInst(x + colW / 2, y0 + 48 + chartH / 2 - 6, Math.min(136, colW / 2 - 54), d.instinct.v, d.instinct.order);
+      yr = factsCol(x, y0 + 48 + chartH, d.ins);
+    }
+    if (both) { ctx.fillStyle = "rgba(216,178,92,0.35)"; ctx.fillRect(pad + colW + gap / 2, y0, 0.8, Math.max(yl, yr) - y0 - 14); }
     y = Math.max(yl, yr) + 6;
-  } else if (d.enn.length) {
-    y = col(pad, y0, "FIG. II", "九型", "enneagramma", d.enn) + 6;
   } else if (d.ins.length) {
-    y = col(pad, y0, "FIG. III", "本能", "instinctus", d.ins) + 6;
+    figHead(pad, maxW, y, "FIG. IV", "本能", "instinctus"); y += 48;
+    y = factsCol(pad, y, d.ins) + 6;
+  }
+  if (d.evidence.length) {
+    rule(y, 0.6); y += 28;
+    figHead(pad, maxW, y, "NOTA", "判定依据", "indicia"); y += 42;
+    d.evidence.forEach((it) => {
+      f(15); ctx.fillStyle = DIM; spaced(it.label, pad, y, 3, "left"); y += 24;
+      f(21); ctx.fillStyle = INK; wrapText(ctx, it.value, maxW).forEach((l: string) => { ctx.fillText(l, pad, y); y += 31; });
+      y += 10;
+    });
   }
   f(16, true); ctx.fillStyle = DIM;
   wrapText(ctx, "详细解读见原页，本图只保留测量结果。", maxW).forEach((l: string) => { ctx.fillText(l, pad, y); y += 26; });
@@ -434,6 +515,178 @@ type StepItem = { kind: "q"; q: Item; opts: { i: number; t: string }[] } | { kin
 const quiet: CSSProperties = { background: "transparent", border: "none", padding: 0, color: MUTED, fontFamily: SERIF, fontSize: 13.5, fontStyle: "italic", textDecoration: "underline", textUnderlineOffset: 3, cursor: "pointer" };
 
 
+
+// ===== v6 结果页组件：星图语言（深海军蓝底、金线、衬线字），不用通用仪表盘样式 =====
+const FN_CN: Record<string, string> = { Ne: "外倾直觉", Ni: "内倾直觉", Se: "外倾感觉", Si: "内倾感觉", Te: "外倾思维", Ti: "内倾思维", Fe: "外倾情感", Fi: "内倾情感" };
+const ROLE_CN = ["主导", "辅助", "第三", "劣势"];
+const EN_CN: Record<string, string> = { e1: "完美", e2: "助人", e3: "成就", e4: "自我", e5: "求知", e6: "忠诚", e7: "活跃", e8: "领袖", e9: "和平" };
+const INS_CN: Record<string, string> = { sp: "自保", so: "社交", sx: "一对一" };
+const STACK_LINES: [number, number][] = [[1, 4], [2, 7], [3, 6], [5, 8], [8, 1], [1, 7], [7, 5], [5, 2], [2, 4], [4, 3], [3, 6], [6, 8]];
+
+const rise = (reduced: boolean, delay = 0): CSSProperties => (reduced ? {} : { animation: `resRise 0.7s ease-out ${delay}s both` });
+const RESULT_CSS = `@keyframes resRise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.res-hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 10px 28px; align-items: center; }
+.res-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 34px; }
+.res-stack { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 640px) {
+  .res-hero { grid-template-columns: minmax(0, 1fr); }
+  .res-two { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+  .res-stack { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}`;
+
+function CornerTicks(props: { inset?: number }) {
+  const i = props.inset ?? 6;
+  const L = 14;
+  const c = "rgba(232,200,120,0.85)";
+  const pos: CSSProperties[] = [
+    { left: i, top: i, borderLeft: `1px solid ${c}`, borderTop: `1px solid ${c}` },
+    { right: i, top: i, borderRight: `1px solid ${c}`, borderTop: `1px solid ${c}` },
+    { left: i, bottom: i, borderLeft: `1px solid ${c}`, borderBottom: `1px solid ${c}` },
+    { right: i, bottom: i, borderRight: `1px solid ${c}`, borderBottom: `1px solid ${c}` },
+  ];
+  return <>{pos.map((p, k) => <span key={k} aria-hidden="true" style={{ position: "absolute", width: L, height: L, pointerEvents: "none", ...p }} />)}</>;
+}
+
+function StarDivider() {
+  return (
+    <svg viewBox="0 0 200 18" aria-hidden="true" style={{ display: "block", width: 200, maxWidth: "70%", height: 18, margin: "14px auto 0" }}>
+      <line x1="0" y1="9" x2="62" y2="9" stroke="rgba(216,178,92,0.45)" strokeWidth="0.8" />
+      <line x1="138" y1="9" x2="200" y2="9" stroke="rgba(216,178,92,0.45)" strokeWidth="0.8" />
+      <polyline points="70,11 86,7 100,12 114,8 130,11" fill="none" stroke="rgba(216,178,92,0.7)" strokeWidth="0.8" />
+      {[[70, 11, 2], [86, 7, 2.3], [100, 12, 3.2], [114, 8, 2.3], [130, 11, 2]].map(([x, y, r], k) => <circle key={k} cx={x} cy={y} r={r} fill={k === 2 ? SUN : GOLD} fillOpacity={k === 2 ? 1 : 0.7} />)}
+    </svg>
+  );
+}
+
+function SectionHead(props: { no: string; title: string; latin: string; cap?: string }) {
+  return (
+    <div style={{ marginTop: 34 }}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
+        <span style={{ fontSize: 12, letterSpacing: "0.24em", color: GOLD, whiteSpace: "nowrap" }}>{props.no}</span>
+        <span style={{ fontSize: 21, letterSpacing: "0.06em", color: INK, whiteSpace: "nowrap" }}>{props.title}</span>
+        <span style={{ flex: "1 1 auto", height: 1, background: `linear-gradient(90deg, ${GOLD}, rgba(216,178,92,0.05))` }} />
+        <span style={{ fontStyle: "italic", fontSize: 13, color: DIM, whiteSpace: "nowrap" }}>{props.latin}</span>
+      </div>
+      {props.cap ? <div style={{ fontSize: 13, color: MUTED, marginTop: 4, lineHeight: 1.6 }}>{props.cap}</div> : null}
+    </div>
+  );
+}
+
+function FuncStack(props: { stack: string[]; f: Record<string, number>; tags: Record<string, string> }) {
+  return (
+    <div className="res-stack" style={{ marginTop: 16 }}>
+      {props.stack.map((fn: string, i: number) => {
+        const v = Math.round(props.f[fn] || 0);
+        const lead = i < 2;
+        return (
+          <div key={fn} style={{ position: "relative", border: `1px solid ${lead ? GOLD : HAIR}`, background: lead ? "rgba(232,200,120,0.07)" : "rgba(27,35,80,0.55)", padding: "12px 12px 12px", minWidth: 0 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 6 }}>
+              <span style={{ fontSize: 11.5, letterSpacing: "0.2em", color: lead ? SUN : DIM }}>{ROLE_CN[i]}</span>
+              <span style={{ fontStyle: "italic", fontSize: 12, color: DIM }}>{["I", "II", "III", "IV"][i]}</span>
+            </div>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 4 }}>
+              <span style={{ fontSize: lead ? 34 : 28, lineHeight: 1.05, color: lead ? INK : MUTED, letterSpacing: "0.02em" }}>{fn}</span>
+              {props.tags[fn] ? <span style={{ fontSize: 13, color: SUN, letterSpacing: "0.08em", border: `1px solid ${HAIR}`, padding: "0 5px" }}>{props.tags[fn]}</span> : null}
+            </div>
+            <div style={{ fontSize: 12.5, color: MUTED, marginTop: 2 }}>{FN_CN[fn] || ""}</div>
+            <div style={{ position: "relative", height: 4, marginTop: 10, background: TRACK, border: `1px solid rgba(216,178,92,0.35)` }}>
+              <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${Math.max(0, Math.min(100, v))}%`, background: lead ? GOLD : "rgba(216,178,92,0.55)" }} />
+            </div>
+            <div style={{ textAlign: "right", fontSize: 12.5, color: DIM, marginTop: 3, fontVariantNumeric: "tabular-nums" }}>{v}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function EnneaStar(props: { e: Record<string, number>; main: string; cont: string[] }) {
+  const C = 150, R = 104;
+  const order = [9, 1, 2, 3, 4, 5, 6, 7, 8];
+  const pt = (n: number, r: number): [number, number] => {
+    const a = ((-90 + order.indexOf(n) * 40) * Math.PI) / 180;
+    return [C + r * Math.cos(a), C + r * Math.sin(a)];
+  };
+  const val = (n: number): number => Math.max(0, Math.min(100, props.e["e" + n] || 0));
+  const poly = order.map((n) => { const [x, y] = pt(n, 14 + (R - 14) * (val(n) / 100)); return `${x.toFixed(1)},${y.toFixed(1)}`; }).join(" ");
+  return (
+    <svg viewBox="0 0 300 300" role="img" aria-label="九型星图" style={{ display: "block", width: "100%", maxWidth: 320, height: "auto", margin: "8px auto 0" }}>
+      <circle cx={C} cy={C} r={R + 22} fill="none" stroke="rgba(216,178,92,0.18)" strokeWidth="0.8" />
+      {[0.25, 0.5, 0.75, 1].map((t) => <circle key={t} cx={C} cy={C} r={14 + (R - 14) * t} fill="none" stroke="rgba(216,178,92,0.16)" strokeWidth="0.7" strokeDasharray={t === 1 ? undefined : "2 4"} />)}
+      {order.map((n) => { const [x, y] = pt(n, R); return <line key={n} x1={C} y1={C} x2={x} y2={y} stroke="rgba(216,178,92,0.14)" strokeWidth="0.7" />; })}
+      {STACK_LINES.map(([p, q], k) => { const [x1, y1] = pt(p, R); const [x2, y2] = pt(q, R); return <line key={k} x1={x1} y1={y1} x2={x2} y2={y2} stroke="rgba(216,178,92,0.28)" strokeWidth="0.8" />; })}
+      <polygon points={poly} fill="rgba(216,178,92,0.16)" stroke={SUN} strokeWidth="1.2" strokeLinejoin="round" />
+      {order.map((n) => {
+        const k = "e" + n;
+        const isMain = props.main === k;
+        const isCont = !isMain && props.cont.includes(k);
+        const [x, y] = pt(n, 14 + (R - 14) * (val(n) / 100));
+        const [lx, ly] = pt(n, R + 20);
+        return (
+          <g key={n}>
+            {isMain ? <circle cx={x} cy={y} r={12} fill={SUN} fillOpacity={0.18} /> : null}
+            <circle cx={x} cy={y} r={isMain ? 4.5 : 2.8} fill={isMain ? SUN : isCont ? GOLD : "#EDE7D3"} fillOpacity={isMain || isCont ? 1 : 0.75} />
+            {isMain ? <path d={sparkle(x, y, 10)} stroke={SUN} strokeWidth="0.9" strokeLinecap="round" /> : null}
+            <text x={lx} y={ly - 5} textAnchor="middle" dominantBaseline="middle" fontSize="13" fill={isMain ? SUN : INK} fillOpacity={isMain ? 1 : 0.85} fontFamily={SERIF}>{n}</text>
+            <text x={lx} y={ly + 9} textAnchor="middle" dominantBaseline="middle" fontSize="9.5" fill={isMain ? GOLD : DIM} fontFamily={SERIF}>{EN_CN[k]}</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function InstinctTri(props: { i: Record<string, number>; order: string[] }) {
+  const C = 150, R = 100;
+  const keys = ["sp", "so", "sx"];
+  const pt = (j: number, r: number): [number, number] => {
+    const a = ((-90 + j * 120) * Math.PI) / 180;
+    return [C + r * Math.cos(a), C + r * Math.sin(a)];
+  };
+  const val = (k: string): number => Math.max(0, Math.min(100, props.i[k] || 0));
+  const poly = keys.map((k, j) => { const [x, y] = pt(j, 10 + (R - 10) * (val(k) / 100)); return `${x.toFixed(1)},${y.toFixed(1)}`; }).join(" ");
+  return (
+    <svg viewBox="0 0 300 300" role="img" aria-label="本能三角" style={{ display: "block", width: "100%", maxWidth: 320, height: "auto", margin: "8px auto 0" }}>
+      {[0.33, 0.66, 1].map((t) => <polygon key={t} points={keys.map((_, j) => { const [x, y] = pt(j, 10 + (R - 10) * t); return `${x.toFixed(1)},${y.toFixed(1)}`; }).join(" ")} fill="none" stroke="rgba(216,178,92,0.18)" strokeWidth="0.7" strokeDasharray={t === 1 ? undefined : "2 4"} />)}
+      {keys.map((_, j) => { const [x, y] = pt(j, R); return <line key={j} x1={C} y1={C} x2={x} y2={y} stroke="rgba(216,178,92,0.14)" strokeWidth="0.7" />; })}
+      <polygon points={poly} fill="rgba(216,178,92,0.16)" stroke={SUN} strokeWidth="1.2" strokeLinejoin="round" />
+      {keys.map((k, j) => {
+        const rank = props.order.indexOf(k);
+        const [x, y] = pt(j, 10 + (R - 10) * (val(k) / 100));
+        const [lx, ly] = pt(j, R + 24);
+        return (
+          <g key={k}>
+            {rank === 0 ? <circle cx={x} cy={y} r={12} fill={SUN} fillOpacity={0.18} /> : null}
+            <circle cx={x} cy={y} r={rank === 0 ? 4.5 : 3} fill={rank === 0 ? SUN : GOLD} />
+            <text x={lx} y={ly - 6} textAnchor="middle" dominantBaseline="middle" fontSize="14" fill={rank === 0 ? SUN : INK} fontFamily={SERIF}>{k}</text>
+            <text x={lx} y={ly + 9} textAnchor="middle" dominantBaseline="middle" fontSize="10" fill={rank === 0 ? GOLD : DIM} fontFamily={SERIF}>{INS_CN[k]} · {Math.round(val(k))}</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function SplitMeter(props: { left: string; right: string; lv: number; rv: number; locked: boolean; leftName: string; rightName: string }) {
+  const total = props.lv + props.rv || 1;
+  const lp = (100 * props.lv) / total;
+  const leftWins = props.lv >= props.rv;
+  return (
+    <div style={{ marginTop: 12 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, fontSize: 13.5 }}>
+        <span style={{ color: leftWins ? INK : MUTED }}><span style={{ fontSize: 20, marginRight: 6, color: leftWins ? SUN : MUTED }}>{props.left}</span>{props.leftName} <span style={{ color: DIM, fontVariantNumeric: "tabular-nums" }}>{props.lv}</span></span>
+        <span style={{ color: !leftWins ? INK : MUTED, textAlign: "right" }}><span style={{ color: DIM, fontVariantNumeric: "tabular-nums" }}>{props.rv}</span> {props.rightName}<span style={{ fontSize: 20, marginLeft: 6, color: !leftWins ? SUN : MUTED }}>{props.right}</span></span>
+      </div>
+      <div style={{ position: "relative", height: 8, marginTop: 6, background: TRACK, border: `1px solid rgba(216,178,92,0.4)` }}>
+        <div style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: `${lp}%`, background: leftWins ? GOLD : "rgba(216,178,92,0.45)" }} />
+        <div style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: `${100 - lp}%`, background: !leftWins ? GOLD : "rgba(216,178,92,0.45)" }} />
+        <div style={{ position: "absolute", top: -4, bottom: -4, left: "50%", width: 1, background: INK, opacity: 0.6 }} />
+      </div>
+      <div style={{ fontSize: 12, color: props.locked ? SUN : DIM, marginTop: 4, letterSpacing: "0.12em" }}>{props.locked ? "已锁定" : "未定 · 分差不足"}</div>
+    </div>
+  );
+}
+
 function ReadingPanel(reading: Reading | null) {
   if (!reading) return null;
   const sum: CSSProperties = { cursor: "pointer", listStyle: "none", color: INK, fontFamily: SERIF, fontSize: 16, lineHeight: 1.5, padding: "10px 0" };
@@ -456,15 +709,15 @@ function ReadingPanel(reading: Reading | null) {
     <div>
       {head("§ 解读", "详细解读", "interpretatio", "免费，无付费墙。先看测量证据，再对照理论档案。")}
       <div style={{ marginTop: 12, fontSize: 14.5, lineHeight: 1.75, color: MUTED }}>{reading.disclaimer}</div>
-      <div style={{ marginTop: 18, border: `1px solid ${GOLD}`, padding: "12px 14px", background: PAPER2 }}>
-        <div style={{ fontSize: 12, letterSpacing: "0.2em", color: DIM }}>本次测量 · 与理论解释分开</div>
+      <details style={{ marginTop: 18, border: `1px solid ${HAIR}`, padding: "4px 14px 6px", background: PAPER2 }}>
+        <summary style={{ cursor: "pointer", listStyle: "none", fontSize: 12, letterSpacing: "0.2em", color: DIM, padding: "8px 0" }}>本次测量 · 与理论解释分开（展开查看全部测量数据）</summary>
         {reading.measured.map((x: Fact) => (
           <div key={x.label} style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", marginTop: 8, fontSize: 14.5, lineHeight: 1.6 }}>
             <span style={{ color: DIM, minWidth: 96 }}>{x.label}</span>
             <span style={{ flex: "1 1 180px", minWidth: 0, wordBreak: "break-word" }}>{x.value}</span>
           </div>
         ))}
-      </div>
+      </details>
       <div style={{ marginTop: 14, fontSize: 14.5, lineHeight: 1.75, color: MUTED, fontStyle: "italic" }}>{reading.theoryNote}</div>
       {reading.blocks.map((b) => fold(b, !!(firstLocked && b.id === firstLocked.id)))}
       {reading.catalog && reading.catalog.length ? (
@@ -499,15 +752,13 @@ export default function App() {
   const [stage, setStage] = useState<string>("cover");
   const [step, setStep] = useState<number>(0);
   const [ctxOpen, setCtxOpen] = useState<boolean>(false);
-  const [otherOpen, setOtherOpen] = useState<boolean>(false);
-  const [otherDraft, setOtherDraft] = useState<string>("");
   const timer = useRef<number | null>(null);
   const topRef = useRef<HTMLDivElement | null>(null);
   const stopTimer = (): void => { if (timer.current !== null) { window.clearTimeout(timer.current); timer.current = null; } };
   const reset = (): void => { stopTimer(); setAns({}); setAnsMode(null); setMode("all"); setSeed(Math.floor(Math.random() * 1e9)); setName(""); setAge(""); clearCard(); setStep(0); setStage("cover"); };
   const startMode = (m: Mode, resume: boolean): void => {
     stopTimer();
-    const same = resume && ansMode === m && Object.keys(answersForMode(ans, m)).some((k: string) => !k.endsWith("_l") && ans[k] !== undefined);
+    const same = resume && ansMode === m && Object.keys(answersForMode(ans, m)).some((k: string) => !k.endsWith("_l") && isAnswered(ans[k]));
     if (!same) {
       setAns({});
       setSeed(Math.floor(Math.random() * 1e9));
@@ -531,7 +782,7 @@ export default function App() {
     ...(includesPlayoffs(mode) ? poOrder.filter((p: PItem) => needPairs.includes(pk2(p.a, p.b))) : []).map((p: PItem, n: number): StepItem => ({ kind: "p", p, n })),
   ];
   const stepId = (s: StepItem): string => (s.kind === "q" ? s.q.id : s.kind === "ap" ? s.ap.id : s.kind === "sp" ? s.sp.id : s.p.id);
-  const unanswered = seq.map((s: StepItem, i: number) => (ans[stepId(s)] === undefined ? i : -1)).filter((i: number) => i >= 0);
+  const unanswered = seq.map((s: StepItem, i: number) => (isAnswered(ans[stepId(s)]) ? -1 : i)).filter((i: number) => i >= 0);
   const cur = Math.min(step, Math.max(0, seq.length - 1));
   useEffect(() => { if (stage === "q" && step >= seq.length) { setStage("result"); setStep(Math.max(0, seq.length - 1)); } }, [stage, step, seq.length]);
   useEffect(() => { if (stage === "result") playReveal(); }, [stage]);
@@ -549,7 +800,7 @@ export default function App() {
     document.addEventListener("pointerdown", onPointer);
     return () => document.removeEventListener("pointerdown", onPointer);
   }, []);
-  useEffect(() => { setCtxOpen(false); setOtherOpen(false); setOtherDraft(""); const el = topRef.current; if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: "start" }); }, [stage, step]);
+  useEffect(() => { setCtxOpen(false); const el = topRef.current; if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: "start" }); }, [stage, step]);
   useEffect(() => () => stopTimer(), []);
   const go = (i: number): void => { stopTimer(); playFlip(); setStep(i); setStage("q"); };
   const next = (): void => { stopTimer(); playFlip(); setStep(cur + 1); };
@@ -560,7 +811,30 @@ export default function App() {
     if (!off && adv) { const from = cur; timer.current = window.setTimeout(() => { timer.current = null; setStep(from + 1); }, 260); }
   };
 
-  const sharePayload = (): ShareCard => ({ name: name.trim(), code, stack, note, heading, subtitle, axes, subFacts, enn, ins, warns: warn.slice(), footer: SITE, done: P.done, total, seed: hashStr(`${code}|${name.trim()}|${P.done}|${mode}`) });
+  // ===== v6 结果页派生展示数据 =====
+  const stackTags: Record<string, string> = {};
+  if (P.subStack) P.subStack.split(" · ").forEach((tok: string) => { const mm = tok.match(/^([NSns][ei]|[TFtf][ei])-([OBAH?])$/); if (mm) stackTags[mm[1]] = mm[2]; });
+  const eightReady = showEight && !!code;
+  const heroKicker = showEight ? (code.includes("-") ? "64 型编码" : "十六型") : showSubtype ? "荣格斯亚型" : showEnnea ? "九型主型" : "本能堆叠";
+  const heroSize = !code ? "clamp(56px, 14vw, 100px)" : code.length <= 4 ? "clamp(64px, 15vw, 112px)" : code.length <= 8 ? "clamp(46px, 11vw, 84px)" : "clamp(34px, 8vw, 60px)";
+  const heroSub = stack;
+  const heroChips: { label: string; value: string }[] = [];
+  if (showEight && eightReady) heroChips.push({ label: "八维", value: locked ? top.t : mbti });
+  if (showSubtype && P.subCode) heroChips.push({ label: "亚型", value: P.subLocked ? P.subCode : `${P.subCode}（未定）` });
+  if (showEnnea && P.mainTxt) heroChips.push({ label: "九型", value: P.eMain ? `${P.eMain.slice(1)} 号${P.wingLocked ? " · " + P.wingTxt.replace("（加赛）", "") : ""}` : P.mainTxt });
+  if (showInstinct && P.iTxt) heroChips.push({ label: "本能", value: P.iTxt });
+  const evidenceRows: { label: string; value: string }[] = [];
+  if (showEight && eightEvidence) evidenceRows.push({ label: "八维", value: eightEvidence });
+  if (showSubtype && subEvidence) evidenceRows.push({ label: "亚型", value: subEvidence });
+  if (showEnnea && P.mainTxt) evidenceRows.push({ label: "九型", value: `${P.mainTxt}${P.wingTxt ? `；翼 ${P.wingTxt}` : ""}${P.tri ? `；三元 ${P.tri}` : ""}` });
+  if (showInstinct && P.iTxt) evidenceRows.push({ label: "本能", value: `${P.iTxt}（${iS.map((k: string) => `${k} ${R.i[k]}`).join(" / ")}）` });
+  const stackFns = showEight && fnDone >= 20 ? top.s.map((fn: string, i: number) => ({ fn, role: ROLE_CN[i], v: Math.round(R.f[fn] || 0), tag: stackTags[fn] && stackTags[fn] !== "?" ? stackTags[fn] : "" })) : [];
+
+  const sharePayload = (): ShareCard => ({ name: name.trim(), code, stack, note, heading, subtitle, axes, subFacts, enn, ins, warns: warn.slice(), footer: SITE, done: P.done, total, seed: hashStr(`${code}|${name.trim()}|${P.done}|${mode}`),
+    stackFns,
+    ennea: showEnnea ? { v: R.e, main: P.eMain } : null,
+    instinct: showInstinct ? { v: R.i, order: iS } : null,
+    evidence: evidenceRows });
   const fileName = (): string => `${filePrefix}-${name.trim() || (showEight && fnDone >= 20 ? top.t : (code || "结果"))}.png`;
   const generateCard = (): void => {
     if (P.done < 1) { setShareFlash("先答几题再生成"); return; }
@@ -623,12 +897,12 @@ export default function App() {
           </span>
         </div>
         <div style={{ marginTop: 8, height: 1, background: GOLD }} />
-        <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }} aria-label={`进度 ${pct}%`}>
+        {stage !== "result" ? <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }} aria-label={`进度 ${pct}%`}>
           {Array.from({ length: 24 }, (_, i) => {
             const lit = pct >= ((i + 1) / 24) * 100;
             return <span key={i} style={{ width: 6, height: 6, borderRadius: "50%", background: lit ? SUN : "rgba(216,178,92,0.25)", boxShadow: lit ? "0 0 6px rgba(232,200,120,0.8)" : "none" }} />;
           })}
-        </div>
+        </div> : null}
 
         {stage === "cover" ? (
         <div>
@@ -641,7 +915,7 @@ export default function App() {
         </div>
 
         {head("§ I", "怎么答", "modus respondendi")}
-        <div style={{ fontSize: 15.5, marginTop: 10 }}>选最像你平常、而不是理想中的那个。八维题如果两个方向都不是你平时的做法，选「都不是」比硬选更合适；这类题选多了，有效样本会变窄，类型结果请当草稿。九型和本能题另有「我不知道」（不计分）和「都不是」（每个选项各扣一点）。社交、团队、自由安排类的题多两个按钮：「我做更有意思那个」「我做更让我舒服那个」，不计入功能分。本能题选完「最像」后，还可以再点一个「最不像」，用来排第二、第三。切换或重开一种模式会清空该次作答，避免和另一种模式的答案串在一起。</div>
+        <div style={{ fontSize: 15.5, marginTop: 10 }}>选最像你平常、而不是理想中的那个。每道题都要选一个选项；如果分场景、两边都沾，点「看情况」，再选出没人盯着时你最自然滑回的那一项（按 0.75 权重计入）。本能题选完「最像」后，还可以再点一个「最不像」，用来排第二、第三。切换或重开一种模式会清空该次作答，避免和另一种模式的答案串在一起。</div>
         <div style={{ fontSize: 14.5, color: MUTED, marginTop: 10, fontStyle: "italic" }}>{`一次一题。普通题选中后自动翻到下一题，本能题选完「最像」「最不像」再翻页。随时可以回到上一题改答案，答完才出结果。`}</div>
         <div style={{ marginTop: 16, fontSize: 14, lineHeight: 1.75, color: MUTED }}>{DISCLAIMER}</div>
         <div style={{ marginTop: 18, paddingTop: 12, borderTop: `1px solid ${HAIR}` }}>
@@ -673,20 +947,11 @@ export default function App() {
           const id = stepId(s);
           const a = ans[id];
           const isI = s.kind === "q" && s.q.g === "i";
-          const three = s.kind === "q" && (s.q.g === "e" || s.q.g === "i");
           const last = cur >= seq.length - 1;
           // 本题按钮按出现顺序依次取音：选项 do/re/mi/fa，其余 chip 接着 sol/la/do′…顺延
           const nOpt = s.kind === "q" ? s.opts.length : s.kind === "ap" ? s.ap.o.length : s.kind === "sp" ? s.sp.o.length : s.p.o.length;
-          const nLeast = isI && s.kind === "q" && typeof a === "number" ? s.opts.filter((op: { i: number; t: string }) => op.i !== a).length : 0;
-          let nbi = nOpt + nLeast;
-          const bottomNote = (): number => { const n = noteAt(nbi); nbi += 1; return n; };
-          const noteFun = s.kind === "q" && s.q.st ? bottomNote() : 0;
-          const noteComfy = s.kind === "q" && s.q.st ? bottomNote() : 0;
-          const noteIdk = three ? bottomNote() : 0;
-          const noteNone = bottomNote();
           const allowCtx = s.kind === "q" && !isI;
           const isCtxAns = typeof a === "string" && a.startsWith("ctx:");
-          const isOtherAns = typeof a === "string" && a.startsWith("other:");
           return (
             <div style={{ minHeight: 420 }}>
               <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", gap: "2px 12px", marginTop: 30 }}>
@@ -717,12 +982,7 @@ export default function App() {
                 </div>
               ) : null}
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-                {s.kind === "q" && s.q.st ? <button type="button" data-opt onClick={() => pick(id, "fun", true, noteFun)} style={chip(a === "fun")}>我做更有意思那个</button> : null}
-                {s.kind === "q" && s.q.st ? <button type="button" data-opt onClick={() => pick(id, "comfy", true, noteComfy)} style={chip(a === "comfy")}>我做更让我舒服那个</button> : null}
-                {three ? <button type="button" data-opt onClick={() => pick(id, "idk", true, noteIdk)} style={chip(a === "idk")}>我不知道</button> : null}
-                {allowCtx ? <button type="button" data-opt onClick={() => { setCtxOpen(!ctxOpen); setOtherOpen(false); }} style={chip(ctxOpen || isCtxAns)}>看情况</button> : null}
-                {s.kind === "q" ? <button type="button" data-opt onClick={() => { setOtherOpen(!otherOpen); setCtxOpen(false); }} style={chip(otherOpen || isOtherAns)}>其他…</button> : null}
-                <button type="button" data-opt onClick={() => pick(id, "none", true, noteNone)} style={chip(a === "none")}>{s.kind === "q" ? "都不是" : "都不像"}</button>
+                {allowCtx ? <button type="button" data-opt onClick={() => setCtxOpen(!ctxOpen)} style={chip(ctxOpen || isCtxAns)}>看情况</button> : null}
               </div>
               {allowCtx && s.kind === "q" && ctxOpen ? (
                 <div style={{ marginTop: 12, padding: "12px 14px", border: `1px solid ${GOLD}`, background: PAPER2 }}>
@@ -733,18 +993,6 @@ export default function App() {
                       <button type="button" key={"ctx" + op.i} data-opt onClick={() => pick(id, "ctx:" + op.i, true, noteAt(j))} style={chip(a === "ctx:" + op.i)}>{`默认更像 ${"abcd"[j]}：${op.t.slice(0, 18)}${op.t.length > 18 ? "…" : ""}`}</button>
                     ))}
                   </div>
-                </div>
-              ) : null}
-              {s.kind === "q" && otherOpen ? (
-                <div style={{ marginTop: 12, padding: "12px 14px", border: `1px solid ${HAIR}`, background: PAPER2, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                  <input
-                    type="text"
-                    value={otherDraft}
-                    onChange={(e: ChangeEvent<HTMLInputElement>) => setOtherDraft(e.target.value)}
-                    placeholder="写下你的真实做法（不强行归入选项）"
-                    style={{ flex: "1 1 200px", background: PAPER, border: `1px solid ${HAIR}`, color: INK, padding: "7px 10px", fontFamily: SERIF, fontSize: 14 }}
-                  />
-                  <button type="button" data-opt onClick={() => { if (otherDraft.trim()) pick(id, "other:" + otherDraft.trim(), true, noteNone); }} style={pbtn(true)}>记录并下一题</button>
                 </div>
               ) : null}
               <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 10, marginTop: 28, paddingTop: 14, borderTop: `1px solid ${HAIR}` }}>
@@ -761,81 +1009,120 @@ export default function App() {
 
         {stage === "result" ? (
           <div>
+        <style>{RESULT_CSS}</style>
         {unanswered.length > 0 ? (
           <div style={{ marginTop: 26, padding: "10px 14px", border: `1px solid ${WARN}`, color: WARN, fontSize: 14, display: "flex", flexWrap: "wrap", gap: "6px 14px", alignItems: "baseline" }}>
-            <span style={{ flex: "1 1 220px", minWidth: 0 }}>{`还有 ${unanswered.length} 题没答，下面先按已答部分计分。`}</span>
+            <span style={{ flex: "1 1 220px", minWidth: 0 }}>{`还有 ${unanswered.length} 题没答，下面先按已答部分计分。每道题都需要选一个选项。`}</span>
             <button type="button" onClick={() => go(unanswered[0])} style={{ ...quiet, color: WARN }}>去答未答的题</button>
           </div>
         ) : null}
-        {head("PL. I", "结果标本", "specimen")}
-        <div style={{ marginTop: 16, border: `1px solid ${GOLD}`, padding: 5 }}>
-          <div style={{ border: `1px solid rgba(216,178,92,0.4)`, padding: "18px clamp(14px, 4vw, 32px) 22px", background: PAPER }}>
+
+        {/* ===== 主视觉：星图 + 主类型 / 64 型编码 ===== */}
+        <div style={{ marginTop: 30, position: "relative", border: `1px solid ${GOLD}`, padding: 6, ...rise(reducedMotion) }}>
+          <div style={{ position: "relative", border: `1px solid rgba(216,178,92,0.4)`, padding: "16px clamp(12px, 3.5vw, 30px) 26px", background: "radial-gradient(ellipse at 50% 30%, rgba(35,44,92,0.9), ${PAPER} 70%)" }}>
+            <CornerTicks inset={5} />
             <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "2px 12px", fontSize: 11.5, letterSpacing: "0.22em" }}>
-              <span>{heading}</span><span>PL. I</span>
+              <span>{heading}</span><span>PL. I · 结果标本</span>
             </div>
             <div style={{ height: 1, background: GOLD, marginTop: 6 }} />
-            <StarMap f={R.f} e={R.e} i={R.i} stack={showEight ? top.s : []} showF={showEight} showE={showEnnea} showI={showInstinct} />
-            {name.trim() ? <div style={{ textAlign: "center", fontSize: 21, color: MUTED, marginTop: 22, wordBreak: "break-word" }}>{name.trim()}</div> : null}
-            <div style={{ textAlign: "center", fontSize: code.length > 4 ? "clamp(38px, 10vw, 68px)" : "clamp(60px, 16vw, 116px)", lineHeight: 1.05, letterSpacing: "0.03em", marginTop: name.trim() ? 6 : 26, color: code ? INK : DIM, wordBreak: "break-word" }}>{code || "· · · ·"}</div>
-            {stack ? <div style={{ textAlign: "center", fontStyle: "italic", fontSize: 19, color: MUTED, marginTop: 6 }}>{stack}</div> : null}
-            <div style={{ textAlign: "center", fontSize: 12, letterSpacing: "0.2em", color: DIM, marginTop: 8 }}>{note}</div>
-            <div style={{ width: 96, height: 2, background: SUN, margin: "16px auto 0" }} />
-            <div style={{ marginTop: 22, borderTop: `1px solid ${GOLD}`, borderBottom: `1px solid ${GOLD}`, height: 3 }} />
-            {showEight ? (
-            <div>
-            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "2px 12px", marginTop: 14 }}>
-              <span style={{ fontSize: 12, letterSpacing: "0.2em" }}>FIG. I · 功能轴</span><span style={{ fontStyle: "italic", fontSize: 13, color: DIM }}>axes functionum</span>
-            </div>
-            <div style={{ marginTop: 4 }}>{axes.map((x: { label: string; value: number }) => bar(x.label, x.value, x.label))}</div>
-            <div style={{ fontSize: 13, color: MUTED, marginTop: 8, lineHeight: 1.6 }}>{`八维：${mbti}（领先其他类型 ${gapO} 分、领先内外向孪生 ${gapW} 分；${locked ? "已锁" : "要求 5 分和 3 分"}）`}</div>
-            </div>
-            ) : null}
-            {showSubtype ? (
-              <div style={{ marginTop: 16 }}>
-                <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "2px 12px", paddingBottom: 4, borderBottom: `1px solid ${GOLD}` }}>
-                  <span style={{ fontSize: 12, letterSpacing: "0.2em" }}>FIG. S · 64型亚型</span><span style={{ fontStyle: "italic", fontSize: 13, color: DIM }}>subtypus O/B · H/A</span>
-                </div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 28px" }}>
-                  {subFacts.map((x: Fact) => <div key={x.label} style={{ flex: "1 1 200px", minWidth: 0 }}>{fact(x.label, x.value)}</div>)}
-                </div>
-                {subEvidence ? <div style={{ fontSize: 13, color: MUTED, marginTop: 6, lineHeight: 1.6 }}>{subEvidence}</div> : null}
+            <div className="res-hero" style={{ marginTop: 8 }}>
+              <div style={{ minWidth: 0 }}>
+                <StarMap f={R.f} e={R.e} i={R.i} stack={showEight ? top.s : []} showF={showEight} showE={showEnnea} showI={showInstinct} />
               </div>
-            ) : null}
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 28px", marginTop: 18 }}>
-              {showEnnea ? (
-              <div style={{ flex: "1 1 240px", minWidth: 0 }}>
-                <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "2px 12px", paddingBottom: 4, borderBottom: `1px solid ${GOLD}` }}>
-                  <span style={{ fontSize: 12, letterSpacing: "0.2em" }}>FIG. II · 九型</span><span style={{ fontStyle: "italic", fontSize: 13, color: DIM }}>enneagramma</span>
-                </div>
-                {enn.map((x: Fact) => fact(x.label, x.value))}
+              <div style={{ minWidth: 0, textAlign: "center", padding: "6px 0 4px" }}>
+                <div style={{ fontSize: 12, letterSpacing: "0.3em", color: DIM }}>{heroKicker}</div>
+                {name.trim() ? <div style={{ fontSize: 20, color: MUTED, marginTop: 10, wordBreak: "break-word" }}>{name.trim()}</div> : null}
+                <div style={{ fontSize: heroSize, lineHeight: 1.02, letterSpacing: "0.04em", marginTop: 8, color: code ? INK : DIM, wordBreak: "break-word", whiteSpace: code.length <= 8 ? "nowrap" : "normal", textShadow: code ? "0 0 28px rgba(232,200,120,0.22)" : undefined }}>{code || "· · · ·"}</div>
+                {heroSub ? <div style={{ fontStyle: "italic", fontSize: 19, color: MUTED, marginTop: 10, wordBreak: "break-word" }}>{heroSub}</div> : null}
+                <StarDivider />
+                <div style={{ fontSize: 12.5, letterSpacing: "0.18em", color: DIM, marginTop: 12, lineHeight: 1.7 }}>{note}</div>
+                {heroChips.length ? (
+                  <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 8, marginTop: 16 }}>
+                    {heroChips.map((c) => (
+                      <span key={c.label} style={{ display: "inline-flex", alignItems: "baseline", gap: 8, border: `1px solid ${HAIR}`, padding: "5px 12px", background: "rgba(27,35,80,0.6)" }}>
+                        <span style={{ fontSize: 11, letterSpacing: "0.2em", color: DIM }}>{c.label}</span>
+                        <span style={{ fontSize: 17, color: INK }}>{c.value}</span>
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
               </div>
-              ) : null}
-              {showInstinct ? (
-              <div style={{ flex: "1 1 240px", minWidth: 0 }}>
-                <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "2px 12px", paddingBottom: 4, borderBottom: `1px solid ${GOLD}` }}>
-                  <span style={{ fontSize: 12, letterSpacing: "0.2em" }}>FIG. III · 本能</span><span style={{ fontStyle: "italic", fontSize: 13, color: DIM }}>instinctus</span>
-                </div>
-                {ins.map((x: Fact) => fact(x.label, x.value))}
-              </div>
-              ) : null}
-            </div>
-            {warn.length > 0 ? (
-              <div style={{ marginTop: 20, borderTop: `1px solid ${WARN}`, paddingTop: 10, color: WARN }}>
-                <div style={{ fontSize: 12, letterSpacing: "0.22em" }}>※ 污染提醒 · CAVEAT</div>
-                {warn.map((w: string, i: number) => <div key={i} style={{ display: "flex", gap: 10, fontSize: 14.5, lineHeight: 1.6, marginTop: 6 }}><span>—</span><span style={{ flex: 1, minWidth: 0, wordBreak: "break-word" }}>{w}</span></div>)}
-              </div>
-            ) : null}
-            {ageNote ? (
-              <div style={{ marginTop: 16, borderTop: `1px solid ${HAIR}`, paddingTop: 10, color: MUTED }}>
-                <div style={{ fontSize: 12, letterSpacing: "0.22em", color: DIM }}>※ 年龄提示 · NOTA</div>
-                <div style={{ fontSize: 14.5, lineHeight: 1.6, marginTop: 6, fontStyle: "italic", wordBreak: "break-word" }}>{ageNote}</div>
-              </div>
-            ) : null}
-            <div style={{ height: 1, background: GOLD, marginTop: 20 }} />
-            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "2px 12px", marginTop: 8, fontSize: 12.5, color: DIM }}>
-              <span style={{ fontStyle: "italic" }}>{SITE}</span><span>结果只在本机计算，不上传</span>
             </div>
           </div>
+        </div>
+
+        {/* ===== 功能栈 ===== */}
+        {showEight && fnDone >= 20 ? (
+          <div style={rise(reducedMotion, 0.08)}>
+            <SectionHead no="FIG. I" title="功能栈" latin="ordo functionum" cap="按主导 → 辅助 → 第三 → 劣势排列；数字为该功能的选中率，主辅功能旁标注荣格斯亚型形态。" />
+            <FuncStack stack={top.s} f={R.f} tags={stackTags} />
+            <div style={{ marginTop: 18 }}>
+              <div style={{ fontSize: 12, letterSpacing: "0.2em", color: DIM }}>功能轴 · axes functionum</div>
+              <div style={{ marginTop: 2 }}>{axes.map((x: { label: string; value: number }) => bar(x.label, x.value, x.label))}</div>
+            </div>
+          </div>
+        ) : null}
+
+        {/* ===== 64 型亚型 ===== */}
+        {showSubtype ? (
+          <div style={rise(reducedMotion, 0.12)}>
+            <SectionHead no="FIG. S" title="64 型亚型" latin="subtypus O/B · H/A" cap="感知主功能取 O（主体）/ B（背景），判断主功能取 A（方正）/ H（圆融）。" />
+            <div className="res-two" style={{ marginTop: 6 }}>
+              <SplitMeter left="O" right="B" lv={R.sub.O} rv={R.sub.B} locked={P.obLocked} leftName="主体" rightName="背景" />
+              <SplitMeter left="A" right="H" lv={R.sub.A} rv={R.sub.H} locked={P.haLocked} leftName="方正" rightName="圆融" />
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 28px", marginTop: 10 }}>
+              {subFacts.filter((x: Fact) => x.label === "互动模式").map((x: Fact) => <div key={x.label} style={{ flex: "1 1 200px", minWidth: 0 }}>{fact(x.label, x.value)}</div>)}
+              {P.subStack ? <div style={{ flex: "1 1 240px", minWidth: 0 }}>{fact("主辅功能形态", P.subStack)}</div> : null}
+            </div>
+            {subEvidence ? <div style={{ fontSize: 13.5, color: MUTED, marginTop: 8, lineHeight: 1.7 }}>{subEvidence}</div> : null}
+          </div>
+        ) : null}
+
+        {/* ===== 九型 / 本能星图 ===== */}
+        {showEnnea || showInstinct ? (
+          <div style={rise(reducedMotion, 0.16)}>
+            <SectionHead no="FIG. II" title={showEnnea && showInstinct ? "九型与本能" : showEnnea ? "九型" : "本能"} latin="enneagramma · instinctus" />
+            <div className={showEnnea && showInstinct ? "res-two" : undefined} style={{ marginTop: 8 }}>
+              {showEnnea ? (
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 12, letterSpacing: "0.2em", color: GOLD }}>九型 · enneagramma</div>
+                  <EnneaStar e={R.e} main={P.eMain} cont={P.cont} />
+                  <div>{enn.map((x: Fact) => fact(x.label, x.value))}</div>
+                </div>
+              ) : null}
+              {showInstinct ? (
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 12, letterSpacing: "0.2em", color: GOLD }}>本能 · instinctus</div>
+                  <InstinctTri i={R.i} order={iS} />
+                  <div>{ins.map((x: Fact) => fact(x.label, x.value))}</div>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
+        {/* ===== 判定依据 ===== */}
+        <div style={rise(reducedMotion, 0.2)}>
+          <SectionHead no="NOTA" title="判定依据" latin="indicia" />
+          <div style={{ marginTop: 12, border: `1px solid ${HAIR}`, background: "rgba(27,35,80,0.55)", padding: "6px 16px 10px" }}>
+            {evidenceRows.map((x) => (
+              <div key={x.label} style={{ display: "flex", flexWrap: "wrap", gap: "2px 14px", padding: "9px 0", borderBottom: `1px solid ${HAIR}`, fontSize: 14.5, lineHeight: 1.7 }}>
+                <span style={{ flex: "0 0 92px", fontSize: 12, letterSpacing: "0.18em", color: GOLD, paddingTop: 3 }}>{x.label}</span>
+                <span style={{ flex: "1 1 220px", minWidth: 0, wordBreak: "break-word" }}>{x.value}</span>
+              </div>
+            ))}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 14px", padding: "9px 0", fontSize: 14.5, lineHeight: 1.7 }}>
+              <span style={{ flex: "0 0 92px", fontSize: 12, letterSpacing: "0.18em", color: GOLD, paddingTop: 3 }}>作答</span>
+              <span style={{ flex: "1 1 220px", minWidth: 0 }}>{`已答 ${P.done} / ${total} 题${R.ctxCnt ? `，其中「看情况」${R.ctxCnt} 题（按 0.75 权重计入）` : ""}`}</span>
+            </div>
+          </div>
+          {warn.length > 0 ? (
+            <div style={{ marginTop: 16, borderLeft: `2px solid ${WARN}`, paddingLeft: 14, color: WARN }}>
+              <div style={{ fontSize: 12, letterSpacing: "0.22em" }}>※ 作答提醒 · CAVEAT</div>
+              {warn.map((w: string, i: number) => <div key={i} style={{ display: "flex", gap: 10, fontSize: 14.5, lineHeight: 1.6, marginTop: 6 }}><span>—</span><span style={{ flex: 1, minWidth: 0, wordBreak: "break-word" }}>{w}</span></div>)}
+            </div>
+          ) : null}
         </div>
 
         {ReadingPanel(reading)}
@@ -860,11 +1147,11 @@ export default function App() {
         {showEight ? <div style={{ marginTop: 8 }}>{FN.slice().sort((x: string, y: string) => R.f[y] - R.f[x]).map((k: string) => bar(k, R.f[k], k))}</div> : null}
         {showEight ? tbl(["功能轴", "轴分"], Object.keys(R.ax).map((k: string) => [AXN[k], R.ax[k].toFixed(0)]), 1) : null}
 
-        {showEnnea ? head("附录 C", "九型选中率", "enneagramma", "分 = 100 × (选中 − 0.25 × 都不是) ÷ 有效出现；有效出现 = 出现 − 不知道；有效出现少于 4 的型不排名") : null}
-        {showEnnea ? tbl(["型", "分", "选中", "都不是", "不知道", "出现"], EN.slice().sort((x: string, y: string) => R.e[y] - R.e[x]).map((k: string) => [`${nm(k)} 号`, String(R.e[k]), String(R.es[k] || 0), String(R.en[k] || 0), String(R.ek[k] || 0), String((R.ea[k] || 0) + (R.ek[k] || 0))]), 1) : null}
+        {showEnnea ? head("附录 C", "九型选中率", "enneagramma", "分 = 100 × 选中 ÷ 出现；「看情况」按 0.75 权重计入选中；出现少于 4 的型不排名") : null}
+        {showEnnea ? tbl(["型", "分", "选中", "出现"], EN.slice().sort((x: string, y: string) => R.e[y] - R.e[x]).map((k: string) => [`${nm(k)} 号`, String(R.e[k]), String(R.es[k] || 0), String(R.ea[k] || 0)]), 1) : null}
 
         {showInstinct ? head("附录 D", "本能选中率", "instinctus") : null}
-        {showInstinct ? tbl(["本能", "分", "最像", "最不像", "都不是", "不知道", "出现"], iS.map((k: string) => [k, String(R.i[k]), String(R.is[k] || 0), String(R.il[k] || 0), String(R.inn[k] || 0), String(R.ik[k] || 0), String((R.ia[k] || 0) + (R.ik[k] || 0))]), 1) : null}
+        {showInstinct ? tbl(["本能", "分", "最像", "最不像", "出现"], iS.map((k: string) => [k, String(R.i[k]), String(R.is[k] || 0), String(R.il[k] || 0), String(R.ia[k] || 0)]), 1) : null}
 
         {head("附录 E", "角色人设速写", "adumbratio", "可直接复制")}
         <div style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: SERIF, fontSize: 14.5, lineHeight: 1.7, color: INK, padding: "12px 14px", marginTop: 12, border: `1px solid ${GOLD}`, background: PAPER2, userSelect: "all" }}>{sketch}</div>

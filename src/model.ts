@@ -924,17 +924,20 @@ export const EN = ["e1","e2","e3","e4","e5","e6","e7","e8","e9"];
 export const INS = ["sp", "so", "sx"];
 export const GL: Record<string, string> = { f: "八维", a: "八维·二选一", d: "八维·方向", x: "八维·先后", ap: "八维·追问", ob: "亚型·主体/背景", ha: "亚型·方正/圆融", sp: "亚型·追问", e: "九型", i: "本能" };
 
-// 解析答案：支持 number（直接选，权重 1.0）、"ctx:N"（看情况后选自然默认，权重 0.75）、"other:..."、"none"、"idk"、"fun"/"comfy"
-export function parsePick(a: number | string | undefined): { idx: number | null; weight: number; isCtx: boolean; isOther: boolean } {
-  if (typeof a === "number") return { idx: a, weight: 1, isCtx: false, isOther: false };
-  if (typeof a === "string") {
-    if (a.startsWith("ctx:")) {
-      const n = Number(a.slice(4));
-      if (!Number.isNaN(n)) return { idx: n, weight: 0.75, isCtx: true, isOther: false };
-    }
-    if (a.startsWith("other:")) return { idx: null, weight: 0, isCtx: false, isOther: true };
+// 解析答案：支持 number（直接选，权重 1.0）、"ctx:N"（看情况后选自然默认，权重 0.75）。
+// v6 起删除不计分的备用选项（都不是/都不像、我不知道、其他…、更有意思/更舒服）；
+// 旧存档里若残留 "none"、"idk"、"other:..."、"fun"、"comfy"，一律当作未作答忽略，不报错。
+export function parsePick(a: number | string | undefined): { idx: number | null; weight: number; isCtx: boolean } {
+  if (typeof a === "number") return { idx: a, weight: 1, isCtx: false };
+  if (typeof a === "string" && a.startsWith("ctx:")) {
+    const n = Number(a.slice(4));
+    if (!Number.isNaN(n)) return { idx: n, weight: 0.75, isCtx: true };
   }
-  return { idx: null, weight: 0, isCtx: false, isOther: false };
+  return { idx: null, weight: 0, isCtx: false };
+}
+// 该答案是否为有效选择（直接选或「看情况」后选默认）
+export function isAnswered(a: number | string | undefined): boolean {
+  return parsePick(a).idx !== null;
 }
 
 export function questionsFor(mode: Mode): Item[] {
@@ -962,10 +965,10 @@ export function score(ans: Ans, mode: Mode = "all") {
   const pkA: Record<string, number> = {}; const apA: Record<string, number> = {};
   const att: Record<string, number> = { Pe: 0, Pi: 0, Je: 0, Ji: 0, Pd: 0, Jd: 0, xPe: 0, xPi: 0, xJe: 0, xJi: 0 };
   const isum: Record<string, number> = {}; const il: Record<string, number> = {};
-  const er: Record<string, number> = {}; const em: Record<string, number> = {}; const ea: Record<string, number> = {}; const es: Record<string, number> = {};
-  const ir: Record<string, number> = {}; const im: Record<string, number> = {}; const ia: Record<string, number> = {}; const is: Record<string, number> = {};
-  let idk = 0, idkC = 0, fun = 0, comfy = 0, styE = 0, done = 0;
-  let noneCnt = 0, ctxCnt = 0, otherCnt = 0;
+  const ea: Record<string, number> = {}; const es: Record<string, number> = {};
+  const ia: Record<string, number> = {}; const is: Record<string, number> = {};
+  let done = 0;
+  let ctxCnt = 0;
   const subRaw: Record<string, number> = { O: 0, B: 0, A: 0, H: 0 };
   let nOB = 0, nHA = 0;
 
@@ -976,15 +979,12 @@ export function score(ans: Ans, mode: Mode = "all") {
     if (!allow.includes(q.g)) continue;
     // 如果 ans 中存在某个 expand 题的答案（比如旧存档或单测），也允许计入；否则只计已答
     const a = ans[q.id];
-    if (a === undefined) continue;
+    if (!isAnswered(a)) continue; // 未答，或旧存档里的 none/idk/other/fun/comfy：忽略
     if (!activeIds.has(q.id) && mode === "all") continue;
     done++;
-    if (q.st) { styE++; if (a === "fun") { fun++; continue; } if (a === "comfy") { comfy++; continue; } }
-    if (a === "none") noneCnt++;
 
     const p = parsePick(a);
     if (p.isCtx) ctxCnt++;
-    if (p.isOther) { otherCnt++; continue; }
 
     if (q.g === "f") {
       if (p.idx !== null && q.o[p.idx]) {
@@ -1005,8 +1005,7 @@ export function score(ans: Ans, mode: Mode = "all") {
     } else if (q.g === "ha") {
       if (p.idx !== null && q.o[p.idx]) { subRaw[q.o[p.idx][0]] += p.weight; nHA++; }
     } else if (q.g === "i") {
-      if (a === "idk") { q.o.forEach((o: [string, string]) => { im[o[0]] = (im[o[0]] || 0) + 1; }); continue; }
-      q.o.forEach((o: [string, string]) => { ia[o[0]] = (ia[o[0]] || 0) + 1; if (a === "none") { ir[o[0]] = (ir[o[0]] || 0) + 1; isum[o[0]] = (isum[o[0]] || 0) - 0.25; } });
+      q.o.forEach((o: [string, string]) => { ia[o[0]] = (ia[o[0]] || 0) + 1; });
       if (typeof a === "number" && q.o[a]) {
         const pkk = q.o[a][0];
         is[pkk] = (is[pkk] || 0) + 1; isum[pkk] = (isum[pkk] || 0) + 1;
@@ -1016,8 +1015,7 @@ export function score(ans: Ans, mode: Mode = "all") {
         q.o.forEach((o: [string, string], j: number) => { if (j === a || o[0] === lk) return; isum[o[0]] = (isum[o[0]] || 0) + (lk ? 0.5 : 0.25); });
       }
     } else if (q.g === "e") {
-      if (a === "idk") { idk++; if (q.c) idkC++; q.o.forEach((o: [string, string]) => { em[o[0]] = (em[o[0]] || 0) + 1; }); continue; }
-      q.o.forEach((o: [string, string]) => { const k = o[0]; ea[k] = (ea[k] || 0) + 1; if (a === "none") er[k] = (er[k] || 0) + 1; });
+      q.o.forEach((o: [string, string]) => { const k = o[0]; ea[k] = (ea[k] || 0) + 1; });
       if (p.idx !== null && q.o[p.idx]) { const k = q.o[p.idx][0]; es[k] = (es[k] || 0) + p.weight; }
     }
   }
@@ -1044,7 +1042,7 @@ export function score(ans: Ans, mode: Mode = "all") {
   FN.forEach((k: string) => {
     const nF = apF[k] || 0, cF = pkF[k] || 0;
     const nA = apA[k] || 0, cA = pkA[k] || 0;
-    // Laplace 平滑防止大量选 none 时单题暴冲
+    // Laplace 平滑，防止样本少时单题暴冲
     const rateF = nF > 0 ? (cF + 0.75) / (nF + 3.0) : 0.25;
     const rateA = nA > 0 ? (cA + 0.75) / (nA + 1.5) : 0.50;
     // f 占主（0.70），a 占辅（0.30），如果某项未答则退回另一项
@@ -1145,18 +1143,18 @@ export function score(ans: Ans, mode: Mode = "all") {
     }
   }
 
-  const rate = (S: Record<string, number>, N: Record<string, number>, A: Record<string, number>, keys: string[]): Record<string, number> => {
+  const rate = (S: Record<string, number>, A: Record<string, number>, keys: string[]): Record<string, number> => {
     const o: Record<string, number> = {};
-    keys.forEach((k: string) => { o[k] = A[k] ? Math.max(0, Math.round(100 * ((S[k] || 0) - 0.25 * (N[k] || 0)) / A[k])) : 0; });
+    keys.forEach((k: string) => { o[k] = A[k] ? Math.max(0, Math.round(100 * (S[k] || 0) / A[k])) : 0; });
     return o;
   };
   return {
     f, ax, att, ts,
-    e: rate(es, er, ea, EN), ea, es, en: er, ek: em,
+    e: rate(es, ea, EN), ea, es,
     i: (() => { const o: Record<string, number> = {}; INS.forEach((k: string) => { o[k] = ia[k] ? Math.max(0, Math.round(100 * (isum[k] || 0) / ia[k])) : 0; }); return o; })(),
-    ia, is, il, inn: ir, ik: im,
-    idk, idkC, fun, comfy, styE, done,
-    noneCnt, ctxCnt, otherCnt, consistencyHits, sub,
+    ia, is, il,
+    done,
+    ctxCnt, consistencyHits, sub,
   };
 }
 
@@ -1369,7 +1367,6 @@ export type Presentation = {
   iLocked: boolean;
   warn: string[];
   ageNote: string;
-  styleTxt: string;
   sketch: string;
   axes: { label: string; value: number }[];
   enn: Fact[];
@@ -1397,7 +1394,7 @@ export function present(raw: Ans, mode: Mode, age: string = ""): Presentation {
   const showSubtype = mode === "all" || mode === "eight" || mode === "subtype";
   const showEnnea = mode === "all" || mode === "ennea";
   const showInstinct = mode === "all" || mode === "instinct";
-  const unansweredMain = activeQ.filter((q: Item) => ans[q.id] === undefined).length;
+  const unansweredMain = activeQ.filter((q: Item) => !isAnswered(ans[q.id])).length;
 
   const top = R.ts[0], sec = R.ts[1];
   const fnItems = activeQ.filter((q: Item) => q.g === "f" || q.g === "a");
@@ -1478,7 +1475,7 @@ export function present(raw: Ans, mode: Mode, age: string = ""): Presentation {
   const eItems = activeQ.filter((q: Item) => q.g === "e");
   const eTotal = eItems.length;
   const eReadyAt = eUnlockThreshold(eTotal);
-  const eDone = eItems.filter((q: Item) => ans[q.id] !== undefined && ans[q.id] !== "idk").length;
+  const eDone = eItems.filter((q: Item) => isAnswered(ans[q.id])).length;
   const eRank = EN.filter((k: string) => (R.ea[k] || 0) >= MIN_N).sort((x: string, y: string) => R.e[y] - R.e[x]);
   const nm = (k: string): string => k.slice(1);
   const h2h = (a: string, b: string) => h2hOf(ans, a, b);
@@ -1545,12 +1542,9 @@ export function present(raw: Ans, mode: Mode, age: string = ""): Presentation {
 
   // 诊断提醒（具体事实，不叠甲）
   const warn: string[] = [];
-  if (showEnnea && R.idkC >= 2) warn.push(`你在 ${R.idkC} 道冲突类九型题选了「我不知道」，这本身是 9 号或 6 号回避冲突的典型信号。`);
   if (showEight && R.consistencyHits >= 2) warn.push(`你在 ${R.consistencyHits} 组互为反向的八维题上同时选了相反两极，作答受当下情境或理想自我干扰较重，请以「私下没人看时的默认习惯」复核。`);
-  if (R.noneCnt >= Math.max(8, Math.floor(activeQ.length * 0.25))) warn.push(`本次选了 ${R.noneCnt} 次「都不是」，有效样本变窄；下次遇到分场景的题可以直接点「看情况」填自然默认。`);
   const ageNote = age === AGES[0] || age === AGES[1] ? `当前年龄段「${age}」：辅助与第三功能仍在定型期，功能栈排序应以长期反复出现的模式为准。` : "";
   if (ageNote) warn.push(ageNote);
-  const styleTxt = R.styE ? `玩梗/发散 ${R.fun} · 稳妥/舒服 ${R.comfy}（共 ${R.styE} 题，不计入主分）` : "";
 
   const sketchLines: string[] = [];
   if (showEight) {
@@ -1573,7 +1567,7 @@ export function present(raw: Ans, mode: Mode, age: string = ""): Presentation {
 
   const axes = showEight ? Object.keys(AXN).map((k: string) => ({ label: AXN[k], value: Math.round(R.ax[k]) })) : [];
   const enn: Fact[] = showEnnea ? [{ label: "主型", value: mainTxt }, { label: "翼型", value: wingTxt || "主型未锁" }, { label: "三元", value: tri || "尚未归纳" }] : [];
-  const ins: Fact[] = showInstinct ? [{ label: "本能堆叠", value: iTxt }, ...(R.styE ? [{ label: "风格题", value: styleTxt }] : []), ...(age ? [{ label: "年龄段", value: age }] : [])] : [...(!showInstinct && age ? [{ label: "年龄段", value: age }] : [])];
+  const ins: Fact[] = showInstinct ? [{ label: "本能堆叠", value: iTxt }, ...(age ? [{ label: "年龄段", value: age }] : [])] : [...(!showInstinct && age ? [{ label: "年龄段", value: age }] : [])];
 
   let outCode = code, outStack = stack, outNote = note;
   if (!showEight && showEnnea) {
@@ -1598,6 +1592,6 @@ export function present(raw: Ans, mode: Mode, age: string = ""): Presentation {
     eRank, eMain, viaPO, wingTxt, wingLocked, wingLeft, wingRight, tri, triParts, mainTxt, needPairs,
     eDone, eTotal, eReadyAt, ready, cont,
     iS, iTxt, iN, iTotal, iReadyAt, iLocked,
-    warn, ageNote, styleTxt, sketch, axes, enn, ins, age,
+    warn, ageNote, sketch, axes, enn, ins, age,
   };
 }
