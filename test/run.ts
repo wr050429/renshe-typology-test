@@ -189,7 +189,7 @@ const ram = buildReading(Pam)!;
 ok("暧昧结果不把主型假锁定，或若加赛也分不出则暂定", !(Pam.eMain && ram.certainty === "locked" && Math.abs((Pam.R.e[Pam.eRank[0]] || 0) - (Pam.R.e[Pam.eRank[1]] || 0)) < 15 && !Pam.viaPO) || !Pam.eMain || ram.certainty === "provisional" || Pam.viaPO);
 if (!Pam.eMain) {
   ok("未锁主型时解读块均非已锁主型档案", ram.blocks.filter((b) => /^e\d$/.test(b.id)).every((b) => !b.locked));
-  ok("未锁主型不判定翼", !Pam.wingLocked && /暂不|未锁|不判/.test(Pam.wingTxt + ram.measured.find((x) => x.label === "翼型")?.value));
+  ok("未锁主型也给出确定主型与相邻翼", /^\d 号$/.test(Pam.mainTxt) && new RegExp("^" + Pam.eShown.slice(1) + "w[1-9]$").test(Pam.wingTxt), { main: Pam.mainTxt, wing: Pam.wingTxt, shown: Pam.eShown });
   ok("暧昧解读 certainty 不是 locked", ram.certainty !== "locked");
 }
 ok("分差小时不会在测量层写死唯一主型除非加赛胜出", !Pam.eMain || Pam.viaPO || (Pam.R.e[Pam.eRank[0]] - Pam.R.e[Pam.eRank[1]] >= 15));
@@ -262,3 +262,38 @@ ok("亚型文案无免责/模棱两可套话", !/仅供参考|不要当成诊断
 
 console.log(failed ? `\n${failed} failed` : "\nall tests passed");
 if (failed) process.exit(1);
+
+// v7 tritype: one type per center, definite three digits, no parenthesized alternatives
+{
+  const centers = ["891", "234", "567"];
+  let seed = 20270101;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  let bad = 0, paren = 0, wingBad = 0, samples = 0, vague = 0;
+  const vagueRe = /（\s*\d\s*\/\s*\d\s*）|\d\s*\/\s*\d\s*\/\s*\d\s*接近|两翼接近/;
+  for (let n = 0; n < 240; n++) {
+    const ans: Ans = {};
+    for (const q of questionsFor("all")) ans[q.id] = Math.floor(rnd() * q.o.length);
+    for (const q of PO) ans[q.id] = Math.floor(rnd() * q.o.length);
+    for (const mode of ["all", "ennea"] as Mode[]) {
+      const P = present(ans, mode);
+      if (!P.tri) continue;
+      samples++;
+      const ds = P.tri.split("");
+      const oneEach = /^\d{3}$/.test(P.tri) && centers.every((c) => ds.filter((d) => c.includes(d)).length === 1);
+      if (!oneEach) bad++;
+      const reading = buildReading(P);
+      const shown = [P.tri, P.wingTxt, P.mainTxt, P.triEvidence, P.wingEvidence, P.code, ...(P.enn || []).map((x) => x.value), ...(reading ? reading.measured.map((x) => x.value) : []), ...(reading ? reading.blocks.flatMap((b) => [b.title, ...b.sections.map((s) => s.body)]) : [])].join("\n");
+      if (/[（(]\s*\d\s*\/\s*\d\s*[）)]/.test(P.tri + P.wingTxt + P.mainTxt) || /（\d\/\d）/.test(shown)) paren++;
+      if (vagueRe.test(P.mainTxt + " " + P.wingTxt + " " + P.tri + " " + (P.code || ""))) vague++;
+      if (P.wingTxt) {
+        const mm = P.wingTxt.match(/^(\d)w(\d)$/);
+        const core = P.eShown ? +P.eShown.slice(1) : -1;
+        const adj = !!mm && +mm[1] === core && [core === 1 ? 9 : core - 1, core === 9 ? 1 : core + 1].includes(+mm[2]);
+        if (!adj) wingBad++;
+      }
+    }
+  }
+  ok("三元始终是三个中心各一型的三位数字", samples > 50 && bad === 0, { samples, bad });
+  ok("三元、翼型、主型不出现括号多选格式", paren === 0 && vague === 0, { paren, vague });
+  ok("翼型与展示主型相邻", wingBad === 0, { wingBad });
+}

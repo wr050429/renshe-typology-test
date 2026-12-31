@@ -1299,7 +1299,7 @@ export function selectSubtypeProbes(R: Score, mode: Mode): SProbe[] {
   return out.slice(0, 4);
 }
 
-export type TriPart = { k: string; v: number; lock: boolean; alt: string };
+export type TriPart = { k: string; v: number; lock: boolean; alt: string; center: string; by: string; why: string; pair: string; pending: boolean };
 
 export type Presentation = {
   mode: Mode;
@@ -1351,6 +1351,10 @@ export type Presentation = {
   wingLeft: string;
   wingRight: string;
   tri: string;
+  triEvidence: string;
+  wingEvidence: string;
+  coreEvidence: string;
+  eShown: string;
   triParts: TriPart[];
   mainTxt: string;
   needPairs: string[];
@@ -1420,11 +1424,11 @@ export function present(raw: Ans, mode: Mode, age: string = ""): Presentation {
   const haWinner: "A" | "H" | "" = haLocked ? (R.sub.A >= R.sub.H ? "A" : "H") : "";
   const obBest: "O" | "B" = R.sub.O >= R.sub.B ? "O" : "B";
   const haBest: "A" | "H" = R.sub.A >= R.sub.H ? "A" : "H";
-  const subCode = !showSubtype ? "" : (R.sub.nOB < minSub && R.sub.nHA < minSub) ? "" : `${obWinner || "?"}${haWinner || "?"}`;
+  const subCode = !showSubtype ? "" : (R.sub.nOB < minSub && R.sub.nHA < minSub) ? "" : `${obWinner || (R.sub.nOB >= minSub ? obBest : "")}${haWinner || (R.sub.nHA >= minSub ? haBest : "")}`;
   const mainP = top.s.slice(0, 2).find((x) => "NS".includes(x[0])) || top.s[0];
   const mainJ = top.s.slice(0, 2).find((x) => "TF".includes(x[0])) || top.s[1];
-  const pTag = obWinner ? `${mainP}-${obWinner}` : `${mainP}-?`;
-  const jTag = haWinner ? `${mainJ}-${haWinner}` : `${mainJ}-?`;
+  const pTag = `${mainP}-${obWinner || obBest}`;
+  const jTag = `${mainJ}-${haWinner || haBest}`;
   const subStack = showEight && showSubtype && fnDone >= minFnUnlock
     ? top.s.map((fn, idx) => idx < 2 ? (fn === mainP ? pTag : jTag) : fn).join(" · ")
     : "";
@@ -1446,8 +1450,8 @@ export function present(raw: Ans, mode: Mode, age: string = ""): Presentation {
     subEvidence = `${obPart}；${haPart}${formNote}。`;
   }
   const subFacts: Fact[] = showSubtype ? [
-    { label: "感知 O/B", value: R.sub.nOB >= minSub ? `${obLocked ? obWinner + "（已锁）" : "未锁（O " + R.sub.O + " / B " + R.sub.B + "）"}` : `样本不足（${R.sub.nOB}/${minSub}）` },
-    { label: "判断 A/H", value: R.sub.nHA >= minSub ? `${haLocked ? haWinner + "（已锁）" : "未锁（A " + R.sub.A + " / H " + R.sub.H + "）"}` : `样本不足（${R.sub.nHA}/${minSub}）` },
+    { label: "感知 O/B", value: R.sub.nOB >= minSub ? `${obLocked ? obWinner + "（已锁）" : `${obBest}（O ${R.sub.O} 分、B ${R.sub.B} 分，差 ${obGap} 分，未达 ${GAP} 分，按较高的 ${obBest}）`}` : `样本不足（${R.sub.nOB}/${minSub}）` },
+    { label: "判断 A/H", value: R.sub.nHA >= minSub ? `${haLocked ? haWinner + "（已锁）" : `${haBest}（A ${R.sub.A} 分、H ${R.sub.H} 分，差 ${haGap} 分，未达 ${GAP} 分，按较高的 ${haBest}）`}` : `样本不足（${R.sub.nHA}/${minSub}）` },
     ...(interName ? [{ label: "互动模式", value: interName }] : []),
   ] : [];
 
@@ -1466,8 +1470,8 @@ export function present(raw: Ans, mode: Mode, age: string = ""): Presentation {
     }
   }
 
-  const mbti = !showEight ? "" : fnDone < minFnUnlock ? `八维有效作答 ${fnDone}/${fnTotal}，样本不足` : locked ? `${top.t}（${top.s.join("-")}）` : gapO >= 4.5 ? `${top.t} / ${twin.t}（主辅先后接近）` : `${top.t} / ${other.t}（分差 ${gapO}）`;
-  const code = !showEight ? "" : fnDone < minFnUnlock ? "" : locked ? (code64 || top.t) : (gapO >= 4.5 ? `${top.t} / ${twin.t}` : `${top.t} / ${other.t}`);
+  const mbti = !showEight ? "" : fnDone < minFnUnlock ? `八维有效作答 ${fnDone}/${fnTotal}，样本不足` : `${top.t}（${top.s.join("-")}）`;
+  const code = !showEight ? "" : fnDone < minFnUnlock ? "" : (code64 || (showSubtype && subCode ? `${top.t}-${subCode}` : top.t));
   const stack = !showEight ? "" : fnDone < minFnUnlock ? `八维已答 ${fnDone} / ${fnTotal}` : locked ? (subStack || top.s.join(" · ")) : (gapO >= 4.5 ? `${top.s.slice(0, 2).join(" / ")} 先后差 ${gapW} 分` : `${top.t} ${top.v} vs ${other.t} ${other.v}`);
   const note = !showEight ? "" : fnDone < minFnUnlock ? `至少有效作答 ${minFnUnlock} 题功能题才出判定` : locked ? `八维已锁定 · 领先 ${twin.t} ${gapW} 分` : (gapO >= 4.5 ? `核心双功能已锁定，仅主辅顺序接近` : `两型接近，对照下方证据判定`);
   const auxLow = showEight && fnDone >= minFnUnlock && (R.f[top.s[1]] || 0) < 25;
@@ -1499,38 +1503,86 @@ export function present(raw: Ans, mode: Mode, age: string = ""): Presentation {
     }
   }
   const wingN = (k: string): [string, string] => { const n = +k.slice(1); return ["e" + (n === 1 ? 9 : n - 1), "e" + (n === 9 ? 1 : n + 1)]; };
-  let wingTxt = "", wingLocked = false, wingLeft = "", wingRight = "";
-  if (eMain) {
-    const [a, b] = wingN(eMain);
-    wingLeft = a; wingRight = b;
+  // 两型对决：分差 >= GAP 按分数定；分差 < GAP 用加赛（PO 库覆盖全部 36 对）；加赛平局或未答时按分数高者定，分数也相同按编号小者定。结果永远是确定的一型。
+  const duel = (a: string, b: string): { win: string; lose: string; gap: number; by: "score" | "playoff" | "score-tiebreak" | "number-tiebreak"; po: { x: number; y: number } } => {
     const da = R.e[a] || 0, db = R.e[b] || 0;
-    if (Math.abs(da - db) >= GAP) {
-      wingTxt = `${nm(eMain)}w${da > db ? nm(a) : nm(b)}`;
-      wingLocked = true;
-    } else {
-      const r = h2h(a, b);
-      if (r.x > r.y) { wingTxt = `${nm(eMain)}w${nm(a)}（加赛）`; wingLocked = true; }
-      else if (r.y > r.x) { wingTxt = `${nm(eMain)}w${nm(b)}（加赛）`; wingLocked = true; }
-      else wingTxt = `两翼接近（${nm(a)} ${da} / ${nm(b)} ${db}）`;
+    const gap = Math.abs(da - db);
+    const hi = da > db ? a : db > da ? b : (nm(a) < nm(b) ? a : b);
+    const lo = hi === a ? b : a;
+    if (gap >= GAP) return { win: hi, lose: lo, gap, by: "score", po: { x: 0, y: 0 } };
+    const r = h2h(a, b);
+    if (r.x + r.y > 0 && r.x !== r.y) { const win = r.x > r.y ? a : b; return { win, lose: win === a ? b : a, gap, by: "playoff", po: r }; }
+    return { win: hi, lose: lo, gap, by: da === db ? "number-tiebreak" : "score-tiebreak", po: r };
+  };
+  // 三元：腹 8/9/1、心 2/3/4、脑 5/6/7 各取且只取一型；中心内前两名分差 < GAP 时用加赛分胜负；按分数从高到低排成确定的三位数字。
+  const CENTERS: { name: string; keys: string[] }[] = [
+    { name: "腹中心", keys: ["e8", "e9", "e1"] },
+    { name: "心中心", keys: ["e2", "e3", "e4"] },
+    { name: "脑中心", keys: ["e5", "e6", "e7"] },
+  ];
+  const triParts: TriPart[] = showEnnea && ready ? CENTERS.map((c) => {
+    const s = c.keys.slice().sort((x: string, y: string) => (R.e[y] - R.e[x]) || (nm(x) < nm(y) ? -1 : 1));
+    const [t1, t2] = s;
+    const d = duel(t1, t2);
+    const sc = c.keys.map((k) => `${nm(k)} 号 ${R.e[k] || 0} 分`).join("、");
+    let why = "";
+    if (d.by === "score") why = `${c.name}（${sc}）：${nm(t1)} 号领先 ${nm(t2)} 号 ${d.gap} 分，取 ${nm(d.win)} 号。`;
+    else if (d.by === "playoff") why = `${c.name}（${sc}）：${nm(t1)} 号与 ${nm(t2)} 号只差 ${d.gap} 分，加赛 ${nm(t1)} 对 ${nm(t2)} 比分 ${d.po.x} : ${d.po.y}，${nm(d.win)} 号胜出，取 ${nm(d.win)} 号。`;
+    else if (d.by === "score-tiebreak") why = `${c.name}（${sc}）：${nm(t1)} 号与 ${nm(t2)} 号只差 ${d.gap} 分，加赛 ${d.po.x + d.po.y === 0 ? "尚未作答" : `${d.po.x} : ${d.po.y} 打平`}，按分数取 ${nm(d.win)} 号。`;
+    else why = `${c.name}（${sc}）：${nm(t1)} 号与 ${nm(t2)} 号分数相同，加赛 ${d.po.x + d.po.y === 0 ? "尚未作答" : "打平"}，按编号取 ${nm(d.win)} 号。`;
+    return { k: nm(d.win), v: R.e[d.win] || 0, lock: d.by === "score" || d.by === "playoff", alt: nm(d.lose), center: c.name, by: d.by, why, pair: pk2(t1, t2), pending: d.by === "score-tiebreak" || d.by === "number-tiebreak" ? d.po.x + d.po.y === 0 : false };
+  }) : [];
+  const triOrder = triParts.slice().sort((x: TriPart, y: TriPart) => (y.v - x.v) || (x.k < y.k ? -1 : 1));
+  const tri = triOrder.length === 3 ? triOrder.map((x: TriPart) => x.k).join("") : "";
+  const triEvidence = tri ? `三元 ${tri}：每个中心各取一型，按分数从高到低排列。${triParts.map((x: TriPart) => x.why).join("")}` : "";
+  // 主型展示：加赛仍分不出时也给出一个确定的主型（分数高者，分数相同取编号小者），不再并列列出候选。eMain 仍只表示已锁定。
+  let eShown = eMain, coreEvidence = "";
+  if (ready && !eMain && cont.length > 1) {
+    const wins: Record<string, number> = {}; cont.forEach((k: string) => { wins[k] = 0; });
+    let answered = true;
+    const lines: string[] = [];
+    for (let i = 0; i < cont.length; i++) for (let j = i + 1; j < cont.length; j++) {
+      const r = h2h(cont[i], cont[j]);
+      if (r.x + r.y === 0) answered = false;
+      else if (r.x > r.y) wins[cont[i]]++;
+      else if (r.y > r.x) wins[cont[j]]++;
+      lines.push(`${nm(cont[i])} 对 ${nm(cont[j])} ${r.x + r.y === 0 ? "尚未作答" : r.x + " : " + r.y}`);
     }
+    const byWins = cont.slice().sort((a: string, b: string) => wins[b] - wins[a] || R.e[b] - R.e[a] || (nm(a) < nm(b) ? -1 : 1));
+    const byScore = cont.slice().sort((a: string, b: string) => R.e[b] - R.e[a] || (nm(a) < nm(b) ? -1 : 1));
+    const playoffLead = answered && wins[byWins[0]] > wins[byWins[1]];
+    eShown = playoffLead ? byWins[0] : byScore[0];
+    const sc = cont.map((k: string) => `${nm(k)} 号 ${R.e[k]} 分`).join("、");
+    coreEvidence = playoffLead
+      ? `主型候选 ${sc}，分差不足 ${GAP} 分；加赛 ${lines.join("，")}，${nm(eShown)} 号胜场最多，定为 ${nm(eShown)} 号。`
+      : `主型候选 ${sc}，分差不足 ${GAP} 分；加赛 ${lines.join("，")}，未分出唯一胜者，按分数定为 ${nm(eShown)} 号。`;
+  } else if (eMain) {
+    coreEvidence = viaPO ? `主型 ${nm(eMain)} 号由加赛胜出。` : `主型 ${nm(eMain)} 号领先第二名 ${(R.e[eRank[0]] || 0) - (R.e[eRank[1]] || 0)} 分，定为 ${nm(eMain)} 号。`;
   }
-  const triParts: TriPart[] = showEnnea ? [["e8","e9","e1"], ["e2","e3","e4"], ["e5","e6","e7"]].map((g: string[]) => {
-    const s = g.filter((k: string) => (R.ea[k] || 0) >= MIN_N).sort((a: string, b: string) => R.e[b] - R.e[a]);
-    if (!s.length) return { k: "?", v: -1, lock: false, alt: "" };
-    const lock = s.length < 2 || R.e[s[0]] - R.e[s[1]] >= GAP;
-    return { k: nm(s[0]), v: R.e[s[0]], lock, alt: s[1] ? nm(s[1]) : "" };
-  }).filter((x: TriPart) => x.v >= 0).sort((a: TriPart, b: TriPart) => b.v - a.v) : [];
-  const tri = triParts.length === 3 ? triParts.map((x: TriPart) => x.lock ? x.k : `(${x.k}/${x.alt})`).join("") : "";
-  const mainTxt = !showEnnea ? "" : !ready ? `九型有效作答 ${eDone}/${eTotal}（需满 ${eReadyAt} 题）` : eMain ? `${nm(eMain)} 号${viaPO ? "（加赛胜出）" : ""}` : `${cont.map(nm).join(" / ")} 接近（${cont.map((k: string) => `${nm(k)}:${R.e[k]}`).join(" · ")}）`;
+  let wingTxt = "", wingLocked = false, wingLeft = "", wingRight = "", wingEvidence = "";
+  if (eShown) {
+    const [a, b] = wingN(eShown);
+    wingLeft = a; wingRight = b;
+    const d = duel(a, b);
+    wingTxt = `${nm(eShown)}w${nm(d.win)}`;
+    wingLocked = d.by === "score" || d.by === "playoff";
+    const sc = `${nm(a)} 号 ${R.e[a] || 0} 分、${nm(b)} 号 ${R.e[b] || 0} 分`;
+    wingEvidence = d.by === "score" ? `两翼 ${sc}，差 ${d.gap} 分，定为 ${wingTxt}。`
+      : d.by === "playoff" ? `两翼 ${sc}，差 ${d.gap} 分不足 ${GAP} 分，加赛 ${nm(a)} 对 ${nm(b)} 比分 ${d.po.x} : ${d.po.y}，${nm(d.win)} 号胜出，定为 ${wingTxt}。`
+      : d.by === "score-tiebreak" ? `两翼 ${sc}，差 ${d.gap} 分不足 ${GAP} 分，加赛 ${d.po.x + d.po.y === 0 ? "尚未作答" : `${d.po.x} : ${d.po.y} 打平`}，按分数定为 ${wingTxt}。`
+      : `两翼 ${sc}，分数相同，加赛 ${d.po.x + d.po.y === 0 ? "尚未作答" : "打平"}，按编号定为 ${wingTxt}。`;
+  }
+  const mainTxt = !showEnnea ? "" : !ready ? `九型有效作答 ${eDone}/${eTotal}（需满 ${eReadyAt} 题）` : `${nm(eShown)} 号${viaPO ? "（加赛胜出）" : ""}`;
 
   const needPairs: string[] = [];
   if (ready && !eMain && cont.length > 1) {
     for (let i = 0; i < cont.length; i++) for (let j = i + 1; j < cont.length; j++) needPairs.push(pk2(cont[i], cont[j]));
   }
-  if (eMain) {
-    const [a, b] = wingN(eMain);
+  if (eShown) {
+    const [a, b] = wingN(eShown);
     if (Math.abs((R.e[a] || 0) - (R.e[b] || 0)) < GAP) { const k = pk2(a, b); if (!needPairs.includes(k)) needPairs.push(k); }
   }
+  triParts.forEach((t: TriPart) => { if (t.pair && (R.e["e" + t.k] !== undefined) && Math.abs((R.e["e" + t.k] || 0) - (R.e["e" + t.alt] || 0)) < GAP && !needPairs.includes(t.pair)) needPairs.push(t.pair); });
 
   const iItems = activeQ.filter((q: Item) => q.g === "i");
   const iTotal = iItems.length;
@@ -1538,7 +1590,7 @@ export function present(raw: Ans, mode: Mode, age: string = ""): Presentation {
   const iS = INS.slice().sort((a: string, b: string) => R.i[b] - R.i[a]);
   const iN = iItems.filter((q: Item) => typeof ans[q.id] === "number").length;
   const iLocked = showInstinct && iN >= iReadyAt && (R.i[iS[0]] - R.i[iS[1]] >= GAP);
-  const iTxt = !showInstinct ? "" : iN < iReadyAt ? `本能有效最像 ${iN}/${iTotal}（需满 ${iReadyAt} 题）` : `${iS[0]}${R.i[iS[0]] - R.i[iS[1]] < GAP ? "?" : ""}/${iS[1]}${R.i[iS[1]] - R.i[iS[2]] < GAP ? "?" : ""}`;
+  const iTxt = !showInstinct ? "" : iN < iReadyAt ? `本能有效最像 ${iN}/${iTotal}（需满 ${iReadyAt} 题）` : `${iS[0]}/${iS[1]}/${iS[2]}`;
 
   // 诊断提醒（具体事实，不叠甲）
   const warn: string[] = [];
@@ -1566,14 +1618,14 @@ export function present(raw: Ans, mode: Mode, age: string = ""): Presentation {
   const sketch = sketchLines.join("\n");
 
   const axes = showEight ? Object.keys(AXN).map((k: string) => ({ label: AXN[k], value: Math.round(R.ax[k]) })) : [];
-  const enn: Fact[] = showEnnea ? [{ label: "主型", value: mainTxt }, { label: "翼型", value: wingTxt || "主型未锁" }, { label: "三元", value: tri || "尚未归纳" }] : [];
+  const enn: Fact[] = showEnnea ? [{ label: "主型", value: mainTxt }, { label: "翼型", value: wingTxt || "尚未判定" }, { label: "三元", value: tri || "尚未归纳" }] : [];
   const ins: Fact[] = showInstinct ? [{ label: "本能堆叠", value: iTxt }, ...(age ? [{ label: "年龄段", value: age }] : [])] : [...(!showInstinct && age ? [{ label: "年龄段", value: age }] : [])];
 
   let outCode = code, outStack = stack, outNote = note;
   if (!showEight && showEnnea) {
-    outCode = eMain ? `${nm(eMain)} 号` : (cont.length ? cont.map(nm).join(" / ") : "");
-    outStack = wingLocked ? wingTxt.replace("（加赛）", "") : (eMain ? "两翼接近" : "候选接近");
-    outNote = eMain ? (viaPO ? "主型由加赛胜出" : "主型已锁定") : "候选分差不足 15 分，对照下方动机区分";
+    outCode = eShown ? `${nm(eShown)} 号` : "";
+    outStack = eShown ? wingTxt : "";
+    outNote = eMain ? (viaPO ? "主型由加赛胜出" : "主型已锁定") : (eShown ? `主型定为 ${nm(eShown)} 号，分差不足 ${GAP} 分，依据见判定依据` : "");
   } else if (!showEight && showSubtype) {
     outCode = subCode ? `-${subCode}` : "";
     outStack = `O ${R.sub.O} / B ${R.sub.B} · A ${R.sub.A} / H ${R.sub.H}`;
@@ -1589,7 +1641,7 @@ export function present(raw: Ans, mode: Mode, age: string = ""): Presentation {
     showEight, showSubtype, showEnnea, showInstinct,
     heading: meta.heading, subtitle: meta.subtitle, filePrefix: meta.filePrefix,
     fnDone, fnTotal, top, twin, other, locked, mbti, code: outCode, stack: outStack, note: outNote, eightEvidence, needEightProbes, needSubtypeProbes, obWinner, haWinner, obLocked, haLocked, subLocked, subCode, code64, interCode, interName, subStack, subEvidence, subFacts, gapO, gapW, auxLow,
-    eRank, eMain, viaPO, wingTxt, wingLocked, wingLeft, wingRight, tri, triParts, mainTxt, needPairs,
+    eRank, eMain, viaPO, wingTxt, wingLocked, wingLeft, wingRight, wingEvidence, coreEvidence, eShown, tri, triEvidence, triParts, mainTxt, needPairs,
     eDone, eTotal, eReadyAt, ready, cont,
     iS, iTxt, iN, iTotal, iReadyAt, iLocked,
     warn, ageNote, sketch, axes, enn, ins, age,
