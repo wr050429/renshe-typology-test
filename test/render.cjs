@@ -77,7 +77,7 @@ function makeDom(width) {
     "四个测法入口",
     ["开始完整合测", "单测八维", "单测九型", "单测本能"].every((l) => !!d.btn(l))
   );
-  check("封面题量 77 题", d.text().includes("完整合测 77 题"));
+  check("封面题量 89 题", d.text().includes("完整合测 89 题"));
   check("音效开关", !!d.btn("音效"));
   check("星空画布", !!d.window.document.querySelector("canvas"));
 

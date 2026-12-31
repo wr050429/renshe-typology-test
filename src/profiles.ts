@@ -367,8 +367,70 @@ function instinctBlock(k: string, locked: boolean): ReadingBlock {
   };
 }
 
+
+export const SUBTYPE_4_PROFILES: Record<string, { title: string; summary: string; ob: string; ha: string; watch: string }> = {
+  OH: {
+    title: "OH（主体聚焦 × 整体圆融）",
+    summary: "感知上抓焦点、剥背景（O），判断上看场域、讲圆融（H）。盯事本身够尖、够准，但落地时不会硬顶，而是顺着眼前的关系网、反馈和时机去调手段。",
+    ob: "O 主体（场独立）：信息进脑先切出核心对象，背景噪音自动退后，抓特征与结构极快。",
+    ha: "H 整体（圆融）：判断基准跟着具体情境走，看整体效果、多方关系和历史脉络，不死守一刀切条文。",
+    watch: "容易让人觉得「明明看得很透、主意很定，面上却总在绕弯配合」——不是没主见，是把锋芒包在情境适配里。",
+  },
+  OA: {
+    title: "OA（主体聚焦 × 分析方正）",
+    summary: "感知上抽离背景抓对象（O），判断上立边界、守一贯（A）。不管换到什么场合、面对谁，眼里抓的核心和手里拿的尺子都几乎不变，是最「棱角分明」的一档。",
+    ob: "O 主体（场独立）：先把焦点的轮廓和属性切干净，不受环境气氛和他人站位牵着走。",
+    ha: "A 分析（方正）：判断先立边界、公理或清晰步骤，对事不对场合，前后逻辑与标准高度一致。",
+    watch: "在重人情、讲潜规则的场子里最容易因为「太直、太较真」吃闷亏；哪怕学会了客套，私下默认还是那套硬标准。",
+  },
+  BH: {
+    title: "BH（背景整合 × 整体圆融）",
+    summary: "感知上把对象和环境打包收进来（B），判断上顺着场域和关系动态调频（H）。对整体气氛、局势走向和各方牵连最敏锐，换个场子就能顺滑接上。",
+    ob: "B 背景（场依存）：不孤立看单一物件，先感受整张画面、现场气氛和事物彼此的牵连。",
+    ha: "H 整体（圆融）：标准跟着具体人和场域微调，看重整体协同、长期顺滑和实际落地的相容性。",
+    watch: "真正容易踩的坑是「被背景带着跑」——吸收了太多周边信号与期待，事后才发现自己的硬边界被磨平了。",
+  },
+  BA: {
+    title: "BA（背景整合 × 分析方正）",
+    summary: "感知上照顾整张画面与环境脉络（B），判断上却立着清晰边界与硬标准（A）。表面看着周全、懂局势、照顾大局，一旦触到底线或核心原则，态度立刻收紧不松口。",
+    ob: "B 背景（场依存）：先把整个环境、前后语境和相关方的站位摸全，再决定怎么落子。",
+    ha: "A 分析（方正）：摸清全局后，做决定依旧按自己那套跨场合不变的准则、边界或线性方案来。",
+    watch: "外人常误判你好说话，因为你确实把背景和气氛都接住了；等到真要拍板时你亮出硬标准，对方反而觉得你「突然变脸」。",
+  },
+};
+
+export const FUNC16_PROFILES: Record<string, { name: string; text: string }> = {
+  "Se-O": { name: "Se-O 探索", text: "五感直接锁死眼前最抓人的具体物件、质感或动作细节，剥掉杂乱背景去拆解和上手试探。" },
+  "Se-B": { name: "Se-B 适应", text: "把现场的声音、光线、人群站位和气氛打包吸收，靠对整个舞台的即时体感顺势融入。" },
+  "Si-O": { name: "Si-O 规章", text: "把作息、摆放、流程和步骤守得精确具体，靠可重复的清晰规章建立确定感。" },
+  "Si-B": { name: "Si-B 舒适区", text: "不把细枝末节卡得死紧，核心是维持熟悉、顺手、与环境合拍的整体安稳氛围。" },
+  "Ne-O": { name: "Ne-O 概念化", text: "把对象从当下语境里抽出来，盯着属性本身提炼新概念、新分类或反常规玩法。" },
+  "Ne-B": { name: "Ne-B 联想", text: "顺着眼前语境把几件看似不搭边的事串成发散网络，靠故事、比喻和跨界联想展开。" },
+  "Ni-O": { name: "Ni-O 原型", text: "剥掉表层背景，直接顿悟出一个独立于当下环境的本质原型或确定愿景。" },
+  "Ni-B": { name: "Ni-B 蓝图", text: "把人和背景一并压进大脑，搭出看清各方牵连与长线落子的全局棋盘。" },
+  "Te-A": { name: "Te-A 按部就班", text: "先定清楚目标、量化标准和线性步骤，节点拆明后稳步推进、盯死进度。" },
+  "Te-H": { name: "Te-H 实用主义", text: "只盯死最终结果，推进路径高度灵活，看外部实时反馈随时绕弯改道、能成事就行。" },
+  "Ti-A": { name: "Ti-A 演绎", text: "先立清晰定义和基本公理，自上而下推导出跨场景无例外的硬逻辑。" },
+  "Ti-H": { name: "Ti-H 归纳", text: "从不同情境里攒具体证据与数据，边看边修正模型，不迷信一刀切的死公理。" },
+  "Fe-A": { name: "Fe-A 亲密（非典型）", text: "情感底座在内、反馈环在外：按自己独立的标准选极少数亲密对象，追求直接对等的坦诚互动，不靠圆大群体场面换和谐。" },
+  "Fe-H": { name: "Fe-H 和谐", text: "情感底座与反馈环都在外：天然吸收群体规范与各方期待，在复杂关系网里把气氛和人情秩序协调舒服。" },
+  "Fi-A": { name: "Fi-A 独立", text: "价值底座与反馈环都在内：完全靠个人独立反思立住私人底线，与外部传统和群体叙事划清界线。" },
+  "Fi-H": { name: "Fi-H 传承（非典型）", text: "价值底座在外、反馈环在内：从家族、历史、母文化或珍视的共同体叙事里沉淀吸收，在内心重组为自己的传承归属。" },
+};
+
+export const INTERACTION_PROFILES: Record<string, { name: string; text: string }> = {
+  JBH: { name: "灵活效能型", text: "先看全局气氛与可行性，推进中顺着反馈随时调策略，追求把事办成又不把关系弄僵。" },
+  JOH: { name: "圆融自持型", text: "脑子里抓核心抓得很稳，出面协调时留足余地与体面，外柔内定。" },
+  JBA: { name: "周全践行型", text: "先把环境与各方情况摸周全，再按清晰计划与硬标准一步步落地。" },
+  JOA: { name: "计划规则型", text: "焦点清楚、标准一致、步骤明确，最烦临时改规则和模糊边界。" },
+  PBH: { name: "变通适应型", text: "顺着现场变化与人际脉络自然切换节奏，弹性极高，不爱把路提前堵死。" },
+  POH: { name: "求同寻趣型", text: "对事物本身的独特点子兴趣很浓，同时乐意在互动里找共鸣、把场子聊热。" },
+  PBA: { name: "情境表达型", text: "对环境和他人状态接得很全，但真要表达立场和取舍时，心里那杆秤极清极硬。" },
+  POA: { name: "自我风格型", text: "从抓对象到下判断都高度独立，自带鲜明个人风格，不轻易为场域改口。" },
+};
+
 export function buildReading(P: Presentation): Reading | null {
-  if (!P.showEight && !P.showEnnea && !P.showInstinct) return null;
+  if (!P.showEight && !P.showSubtype && !P.showEnnea && !P.showInstinct) return null;
   const measured: Fact[] = [];
   const blocks: ReadingBlock[] = [];
   let certainty: Reading["certainty"] = "insufficient";
@@ -399,7 +461,7 @@ export function buildReading(P: Presentation): Reading | null {
         sections: Object.keys(AXIS_NOTES).map((k) => ({ title: AXN[k] || k, body: `${AXIS_NOTES[k]} 本次轴分约 ${P.R.ax[k].toFixed(0)}。` })),
       });
     } else {
-      if (certainty !== "locked") certainty = "provisional";
+      certainty = "provisional";
       const alts = [P.top.t, P.gapO >= 5 ? P.twin.t : P.other.t].filter((x, i, a) => a.indexOf(x) === i);
       alts.forEach((t) => blocks.push(eightBlock(t, false)));
       blocks.push({
@@ -408,6 +470,80 @@ export function buildReading(P: Presentation): Reading | null {
         badge: "候选",
         locked: false,
         sections: Object.keys(AXIS_NOTES).map((k) => ({ title: AXN[k] || k, body: `${AXIS_NOTES[k]} 本次轴分约 ${P.R.ax[k].toFixed(0)}。` })),
+      });
+    }
+  }
+
+
+  if (P.showSubtype) {
+    measured.push({ label: "亚型判定", value: P.subEvidence || "作答中" });
+    if (P.code64) measured.push({ label: "64 型编码", value: P.code64 });
+    if (P.interName) measured.push({ label: "互动模式", value: `${P.interCode} ${P.interName}` });
+    if (P.subStack) measured.push({ label: "主辅功能亚型", value: P.subStack });
+    if (P.R.sub.nOB < 4 || P.R.sub.nHA < 4) {
+      blocks.push({
+        id: "sub-insufficient",
+        title: "64 型亚型解读暂缓",
+        badge: "证据不足",
+        locked: false,
+        sections: [{ title: "说明", body: `当前 O/B 已答 ${P.R.sub.nOB} 题、H/A 已答 ${P.R.sub.nHA} 题，补齐亚型题后即可给出 4 亚型与功能形态判断。` }],
+      });
+    } else if (P.subLocked && P.subCode && SUBTYPE_4_PROFILES[P.subCode]) {
+      if (certainty !== "provisional") certainty = "locked";
+      const sp = SUBTYPE_4_PROFILES[P.subCode];
+      const secs: ReadingSection[] = [
+        { title: "核心形态", body: sp.summary },
+        { title: "感知维度（O / B）", body: sp.ob },
+        { title: "判断维度（H / A）", body: sp.ha },
+        { title: "常见误读与盲区", body: sp.watch },
+      ];
+      if (P.interCode && INTERACTION_PROFILES[P.interCode]) {
+        const ip = INTERACTION_PROFILES[P.interCode];
+        secs.push({ title: `互动模式 · ${P.interCode} ${ip.name}`, body: ip.text });
+      }
+      if (P.showEight && P.subStack) {
+        const parts = P.subStack.split(" + ").map((x) => x.split(" ")[0]);
+        const fLines = parts.map((k) => FUNC16_PROFILES[k] ? `${FUNC16_PROFILES[k].name}：${FUNC16_PROFILES[k].text}` : "").filter(Boolean);
+        if (fLines.length) secs.push({ title: "你的主辅功能亚型展开", body: fLines.join("\n\n") });
+      } else {
+        secs.push({
+          title: "非典型组合对照（Fe-A / Fi-H）",
+          body: `${FUNC16_PROFILES["Fe-A"].name}：${FUNC16_PROFILES["Fe-A"].text}\n\n${FUNC16_PROFILES["Fi-H"].name}：${FUNC16_PROFILES["Fi-H"].text}`,
+        });
+      }
+      blocks.push({
+        id: "subtype-" + P.subCode,
+        title: P.code64 ? `${P.code64} · ${sp.title}` : sp.title,
+        badge: "64型亚型",
+        locked: true,
+        sections: secs,
+      });
+    } else {
+      certainty = "provisional";
+      const obUnd = Math.abs(P.R.sub.O - P.R.sub.B) < 12;
+      const haUnd = Math.abs(P.R.sub.A - P.R.sub.H) < 12;
+      const obSide = P.R.sub.O >= P.R.sub.B ? "O" : "B";
+      const haSide = P.R.sub.A >= P.R.sub.H ? "A" : "H";
+      const cands = Array.from(new Set([
+        obSide + haSide,
+        (obUnd ? (obSide === "O" ? "B" : "O") : obSide) + haSide,
+        obSide + (haUnd ? (haSide === "A" ? "H" : "A") : haSide),
+      ]));
+      blocks.push({
+        id: "subtype-open",
+        title: "亚型未定（边界接近）",
+        badge: "未定",
+        locked: false,
+        sections: [
+          {
+            title: "未锁死依据",
+            body: `${P.subEvidence}。分差未拉开到锁定阈值，不硬贴单一亚型标签。请重点区分：私下放松时的第一反应，和在熟人/职场里练出来的圆融客套，哪一边才是你的省力默认项。`,
+          },
+          ...cands.filter((c) => SUBTYPE_4_PROFILES[c]).map((c) => ({
+            title: `候选 · ${SUBTYPE_4_PROFILES[c].title}`,
+            body: SUBTYPE_4_PROFILES[c].summary,
+          })),
+        ],
       });
     }
   }
@@ -494,7 +630,7 @@ export function buildReading(P: Presentation): Reading | null {
         ],
       });
     } else {
-      if (certainty !== "locked") certainty = "provisional";
+      certainty = "provisional";
       blocks.push(instinctBlock(P.iS[0], false));
       blocks.push(instinctBlock(P.iS[1], false));
       blocks.push({

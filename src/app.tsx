@@ -2,9 +2,9 @@ import { Page, useState, useMemo, useEffect, useRef, type ChangeEvent, type CSSP
 import Starfield from "./starfield";
 import { soundEnabled, setSoundEnabled, playFlip, playReveal, playNote, noteAt, playPiano } from "./sound";
 import {
-  Q, PO, AP, FN, AXN, EN, INS, GL, AGES, DISCLAIMER, MODE_META,
-  type Ans, type Item, type PItem, type AProbe, type Fact, type Mode, type Presentation,
-  questionsFor, includesPlayoffs, includesEightProbes, answersForMode, present, pk2, h2hOf,
+  Q, PO, AP, SP, FN, AXN, EN, INS, GL, AGES, DISCLAIMER, MODE_META,
+  type Ans, type Item, type PItem, type AProbe, type SProbe, type Fact, type Mode, type Presentation,
+  questionsFor, includesPlayoffs, includesEightProbes, includesSubtypeProbes, answersForMode, present, pk2, h2hOf,
 } from "./model";
 import { buildReading, type Reading, type ReadingBlock } from "./profiles";
 
@@ -16,7 +16,7 @@ const HAIR = "rgba(216,178,92,0.25)";
 const SERIF = 'Georgia, "Times New Roman", "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif';
 const SITE = "wr050429.github.io/renshe-typology-test";
 
-type ShareCard = { name: string; code: string; stack: string; note: string; heading: string; subtitle: string; axes: { label: string; value: number }[]; enn: Fact[]; ins: Fact[]; warns: string[]; footer: string; done: number; total: number; seed: number };
+type ShareCard = { name: string; code: string; stack: string; note: string; heading: string; subtitle: string; axes: { label: string; value: number }[]; subFacts: Fact[]; enn: Fact[]; ins: Fact[]; warns: string[]; footer: string; done: number; total: number; seed: number };
 
 function hashStr(s: string): number { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
@@ -131,6 +131,15 @@ function paintCard(ctx: CanvasRenderingContext2D, d: ShareCard, H: number, real:
       y += 54;
     });
     y += 10; rule(y, 0.6); y += 36;
+  }
+  if (d.subFacts.length) {
+    figHead(pad, maxW, y, "FIG. S", "64型亚型", "subtypus O/B · H/A"); y += 48;
+    d.subFacts.forEach((it: Fact) => {
+      f(15); ctx.fillStyle = DIM; spaced(it.label, pad, y, 3, "left"); y += 24;
+      f(26); ctx.fillStyle = INK; wrapText(ctx, it.value, maxW).forEach((l: string) => { ctx.fillText(l, pad, y); y += 36; });
+      y += 12;
+    });
+    y += 4; rule(y, 0.6); y += 34;
   }
   const gap = 56, both = d.enn.length > 0 && d.ins.length > 0;
   const colW = both ? (maxW - gap) / 2 : maxW;
@@ -421,7 +430,7 @@ function Armillary(props: { reduced: boolean }) {
 }
 
 type Shot = { url: string; blob: Blob };
-type StepItem = { kind: "q"; q: Item; opts: { i: number; t: string }[] } | { kind: "ap"; ap: AProbe; n: number } | { kind: "p"; p: PItem; n: number };
+type StepItem = { kind: "q"; q: Item; opts: { i: number; t: string }[] } | { kind: "ap"; ap: AProbe; n: number } | { kind: "sp"; sp: SProbe; n: number } | { kind: "p"; p: PItem; n: number };
 const quiet: CSSProperties = { background: "transparent", border: "none", padding: 0, color: MUTED, fontFamily: SERIF, fontSize: 13.5, fontStyle: "italic", textDecoration: "underline", textUnderlineOffset: 3, cursor: "pointer" };
 
 
@@ -511,16 +520,17 @@ export default function App() {
     if (!same) setStep(0);
   };
 
-  const { top, locked, mbti, code, stack, note, eightEvidence, needEightProbes, gapO, gapW, fnDone, needPairs, ageNote, sketch, axes, enn, ins, warn, heading, subtitle, filePrefix, showEight, showEnnea, showInstinct, total, iS } = P;
+  const { top, locked, mbti, code, stack, note, eightEvidence, needEightProbes, needSubtypeProbes, subEvidence, subFacts, gapO, gapW, fnDone, needPairs, ageNote, sketch, axes, enn, ins, warn, heading, subtitle, filePrefix, showEight, showSubtype, showEnnea, showInstinct, total, iS } = P;
   const nm = (k: string): string => k.slice(1);
   const h2h = (a: string, b: string): { x: number; y: number } => h2hOf(ans, a, b);
 
   const seq: StepItem[] = [
     ...order.map((row: { q: Item; opts: { i: number; t: string }[] }): StepItem => ({ kind: "q", q: row.q, opts: row.opts })),
     ...(includesEightProbes(mode) ? needEightProbes : []).map((ap: AProbe, n: number): StepItem => ({ kind: "ap", ap, n })),
+    ...(includesSubtypeProbes(mode) ? needSubtypeProbes : []).map((sp: SProbe, n: number): StepItem => ({ kind: "sp", sp, n })),
     ...(includesPlayoffs(mode) ? poOrder.filter((p: PItem) => needPairs.includes(pk2(p.a, p.b))) : []).map((p: PItem, n: number): StepItem => ({ kind: "p", p, n })),
   ];
-  const stepId = (s: StepItem): string => (s.kind === "q" ? s.q.id : s.kind === "ap" ? s.ap.id : s.p.id);
+  const stepId = (s: StepItem): string => (s.kind === "q" ? s.q.id : s.kind === "ap" ? s.ap.id : s.kind === "sp" ? s.sp.id : s.p.id);
   const unanswered = seq.map((s: StepItem, i: number) => (ans[stepId(s)] === undefined ? i : -1)).filter((i: number) => i >= 0);
   const cur = Math.min(step, Math.max(0, seq.length - 1));
   useEffect(() => { if (stage === "q" && step >= seq.length) { setStage("result"); setStep(Math.max(0, seq.length - 1)); } }, [stage, step, seq.length]);
@@ -550,7 +560,7 @@ export default function App() {
     if (!off && adv) { const from = cur; timer.current = window.setTimeout(() => { timer.current = null; setStep(from + 1); }, 260); }
   };
 
-  const sharePayload = (): ShareCard => ({ name: name.trim(), code, stack, note, heading, subtitle, axes, enn, ins, warns: warn.slice(), footer: SITE, done: P.done, total, seed: hashStr(`${code}|${name.trim()}|${P.done}|${mode}`) });
+  const sharePayload = (): ShareCard => ({ name: name.trim(), code, stack, note, heading, subtitle, axes, subFacts, enn, ins, warns: warn.slice(), footer: SITE, done: P.done, total, seed: hashStr(`${code}|${name.trim()}|${P.done}|${mode}`) });
   const fileName = (): string => `${filePrefix}-${name.trim() || (showEight && fnDone >= 20 ? top.t : (code || "结果"))}.png`;
   const generateCard = (): void => {
     if (P.done < 1) { setShareFlash("先答几题再生成"); return; }
@@ -627,7 +637,7 @@ export default function App() {
           <div style={tag}>TYPOLOGIA · EDITIO AXIALIS · Nº 01</div>
           <div style={{ fontSize: "clamp(40px, 9vw, 66px)", lineHeight: 1.08, marginTop: 14, letterSpacing: "0.02em", ...(reducedMotion ? {} : { opacity: 0, animation: "armFade 0.5s ease-out 0.9s forwards" }) }}>人设类型学合测</div>
           <div style={{ fontSize: "clamp(22px, 4.6vw, 32px)", fontStyle: "italic", lineHeight: 1.25, color: MUTED, marginTop: 6 }}>Specimen personae, axibus ordinatum</div>
-          <div style={{ marginTop: 18, paddingTop: 12, borderTop: `1px solid ${HAIR}`, fontSize: 15.5, color: INK }}>{`三重星环：同一场景里几个方向正面竞争，按你最像的做法计分。完整合测 ${questionsFor("all").length} 题（八维 ${questionsFor("eight").length}、九型 ${questionsFor("ennea").length}、本能 ${questionsFor("instinct").length}），也可以只测其中一项。每次重置都会打乱题目和选项顺序。测完有免费详细解读，并可以生成只含测量结果的分享图。`}</div>
+          <div style={{ marginTop: 18, paddingTop: 12, borderTop: `1px solid ${HAIR}`, fontSize: 15.5, color: INK }}>{`三重星环：同一场景里几个方向正面竞争，按你最像的做法计分。完整合测 ${questionsFor("all").length} 题（八维含亚型 ${questionsFor("eight").length}、单测亚型 ${questionsFor("subtype").length}、九型 ${questionsFor("ennea").length}、本能 ${questionsFor("instinct").length}），也可以只测其中一项。每次重置都会打乱题目和选项顺序。测完有免费详细解读，并可以生成只含测量结果的分享图。`}</div>
         </div>
 
         {head("§ I", "怎么答", "modus respondendi")}
@@ -645,7 +655,7 @@ export default function App() {
         <div style={{ marginTop: 18 }}>
           <div style={{ fontSize: 12, letterSpacing: "0.2em", color: DIM }}>选择一种测法</div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", marginTop: 10 }}>
-            {(["all", "eight", "ennea", "instinct"] as Mode[]).map((m: Mode) => {
+            {(["all", "eight", "subtype", "ennea", "instinct"] as Mode[]).map((m: Mode) => {
               const resume = ansMode === m && Object.keys(answersForMode(ans, m)).some((k: string) => !k.endsWith("_l") && ans[k] !== undefined);
               return <button type="button" key={m} onClick={() => startMode(m, resume)} style={pbtn(m === "all")}>{resume ? `继续${MODE_META[m].title} →` : (m === "all" ? "开始完整合测 →" : `${MODE_META[m].title} →`)}</button>;
             })}
@@ -666,7 +676,7 @@ export default function App() {
           const three = s.kind === "q" && (s.q.g === "e" || s.q.g === "i");
           const last = cur >= seq.length - 1;
           // 本题按钮按出现顺序依次取音：选项 do/re/mi/fa，其余 chip 接着 sol/la/do′…顺延
-          const nOpt = s.kind === "q" ? s.opts.length : s.kind === "ap" ? s.ap.o.length : s.p.o.length;
+          const nOpt = s.kind === "q" ? s.opts.length : s.kind === "ap" ? s.ap.o.length : s.kind === "sp" ? s.sp.o.length : s.p.o.length;
           const nLeast = isI && s.kind === "q" && typeof a === "number" ? s.opts.filter((op: { i: number; t: string }) => op.i !== a).length : 0;
           let nbi = nOpt + nLeast;
           const bottomNote = (): number => { const n = noteAt(nbi); nbi += 1; return n; };
@@ -680,19 +690,20 @@ export default function App() {
           return (
             <div style={{ minHeight: 420 }}>
               <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", gap: "2px 12px", marginTop: 30 }}>
-                <span style={{ fontStyle: "italic", fontSize: 16, color: DIM }}>{s.kind === "q" ? `No. ${cur + 1}` : s.kind === "ap" ? `追问 ${romanN(s.n + 1)}` : `加赛 ${romanN(s.n + 1)}`}</span>
-                <span style={tag}>{s.kind === "q" ? GL[s.q.g] : s.kind === "ap" ? "八维 · 追问" : "九型 · 加赛"}</span>
+                <span style={{ fontStyle: "italic", fontSize: 16, color: DIM }}>{s.kind === "q" ? `No. ${cur + 1}` : s.kind === "ap" ? `追问 ${romanN(s.n + 1)}` : s.kind === "sp" ? `亚型追问 ${romanN(s.n + 1)}` : `加赛 ${romanN(s.n + 1)}`}</span>
+                <span style={tag}>{s.kind === "q" ? GL[s.q.g] : s.kind === "ap" ? "八维 · 追问" : s.kind === "sp" ? "亚型 · 追问" : "九型 · 加赛"}</span>
               </div>
               {s.kind === "ap" ? <div style={{ fontSize: 13, color: MUTED, marginTop: 4 }}>候选类型接近，加问此题切分核心功能</div> : null}
+              {s.kind === "sp" ? <div style={{ fontSize: 13, color: MUTED, marginTop: 4 }}>亚型分差接近，加问此题聚焦你自身主辅功能的 O/B 或 H/A 形态（不影响 16 型主分）</div> : null}
               {s.kind === "p" ? <div style={{ fontSize: 13, color: MUTED, marginTop: 4 }}>只在分数差不到 15 时出现；只用来分胜负，不改选中率</div> : null}
-              <div style={{ color: INK, fontSize: "clamp(20px, 4.4vw, 26px)", lineHeight: 1.5, marginTop: 12, wordBreak: "break-word" }}>{s.kind === "q" ? s.q.s : s.kind === "ap" ? s.ap.s : s.p.s}</div>
+              <div style={{ color: INK, fontSize: "clamp(20px, 4.4vw, 26px)", lineHeight: 1.5, marginTop: 12, wordBreak: "break-word" }}>{s.kind === "q" ? s.q.s : s.kind === "ap" ? s.ap.s : s.kind === "sp" ? s.sp.s : s.p.s}</div>
               {isI ? <div style={{ fontSize: 12, letterSpacing: "0.2em", color: DIM, marginTop: 14 }}>第一步 · 最像</div> : null}
               <div style={{ marginTop: isI ? 2 : 12 }}>
                 {s.kind === "q"
                   ? s.opts.map((op: { i: number; t: string }, j: number) => (
                       <button type="button" key={op.i} data-opt onClick={() => pick(id, op.i, !isI, noteAt(j))} style={opt(a === op.i)}><span style={{ fontStyle: "italic", color: DIM, marginRight: 8 }}>{`${"abcd"[j]}.`}</span>{op.t}</button>
                     ))
-                  : (s.kind === "ap" ? s.ap.o : s.p.o).map((o: [string, string], i: number) => (
+                  : (s.kind === "ap" ? s.ap.o : s.kind === "sp" ? s.sp.o : s.p.o).map((o: [string, string], i: number) => (
                       <button type="button" key={i} data-opt onClick={() => pick(id, i, true, noteAt(i))} style={opt(a === i)}><span style={{ fontStyle: "italic", color: DIM, marginRight: 8 }}>{`${"ab"[i]}.`}</span>{o[1]}</button>
                     ))}
               </div>
@@ -778,6 +789,17 @@ export default function App() {
             <div style={{ marginTop: 4 }}>{axes.map((x: { label: string; value: number }) => bar(x.label, x.value, x.label))}</div>
             <div style={{ fontSize: 13, color: MUTED, marginTop: 8, lineHeight: 1.6 }}>{`八维：${mbti}（领先其他类型 ${gapO} 分、领先内外向孪生 ${gapW} 分；${locked ? "已锁" : "要求 5 分和 3 分"}）`}</div>
             </div>
+            ) : null}
+            {showSubtype ? (
+              <div style={{ marginTop: 16 }}>
+                <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "2px 12px", paddingBottom: 4, borderBottom: `1px solid ${GOLD}` }}>
+                  <span style={{ fontSize: 12, letterSpacing: "0.2em" }}>FIG. S · 64型亚型</span><span style={{ fontStyle: "italic", fontSize: 13, color: DIM }}>subtypus O/B · H/A</span>
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 28px" }}>
+                  {subFacts.map((x: Fact) => <div key={x.label} style={{ flex: "1 1 200px", minWidth: 0 }}>{fact(x.label, x.value)}</div>)}
+                </div>
+                {subEvidence ? <div style={{ fontSize: 13, color: MUTED, marginTop: 6, lineHeight: 1.6 }}>{subEvidence}</div> : null}
+              </div>
             ) : null}
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 28px", marginTop: 18 }}>
               {showEnnea ? (
