@@ -2,14 +2,15 @@ import * as fs from "fs";
 import * as path from "path";
 import * as crypto from "crypto";
 import {
-  Q, PO, EN, INS, FN, TYPES,
-  questionsFor, includesPlayoffs, answersForMode, score, present,
+  Q, PO, SP, EN, INS, FN, TYPES,
+  questionsFor, includesPlayoffs, includesSubtypeProbes, answersForMode, score, present,
   optionKeysOf, playoffPairSet, playoffCountByPair, expectedPlayoffPairs,
   appearance, eUnlockThreshold, iUnlockThreshold, DISCLAIMER,
   type Ans, type Mode, type Item,
 } from "../src/model";
 import {
   ENNEA_PROFILES, TYPE_PROFILES, INS_PROFILES, STACK_NOTES, AXIS_NOTES,
+  SUBTYPE_4_PROFILES, FUNC16_PROFILES, INTERACTION_PROFILES,
   enneaProfileComplete, allEnneaCatalog, buildReading,
 } from "../src/profiles";
 
@@ -42,11 +43,14 @@ for (const [rel, pin] of Object.entries(pins)) {
 }
 
 // mode counts
-eq("合测题量（核心自适应）", questionsFor("all").length, 77);
-eq("八维单测题量（含扩充）", questionsFor("eight").length, 59);
+eq("合测题量（核心自适应含亚型）", questionsFor("all").length, 89);
+eq("八维单测题量（含扩充与亚型）", questionsFor("eight").length, 79);
+eq("单测亚型题量", questionsFor("subtype").length, 20);
 eq("九型题量", questionsFor("ennea").length, 36);
 eq("本能题量", questionsFor("instinct").length, 18);
-ok("总题库 = 三单测之和", Q.length === 59 + 36 + 18);
+ok("总题库 = 四模块之和", Q.length === 59 + 20 + 36 + 18);
+eq("亚型自适应追问共 8 题（覆盖全部 8 功能）", SP.length, 8);
+ok("亚型追问在合测/八维/单测亚型开启", includesSubtypeProbes("all") && includesSubtypeProbes("eight") && includesSubtypeProbes("subtype") && !includesSubtypeProbes("ennea") && !includesSubtypeProbes("instinct"));
 ok("合测与九型含加赛", includesPlayoffs("all") && includesPlayoffs("ennea") && !includesPlayoffs("eight") && !includesPlayoffs("instinct"));
 
 // legacy keys preserved
@@ -205,6 +209,50 @@ ok("免责声明包含非临床、非标准化、免费", /临床|标准化/.tes
 const eightAns = complete("eight", () => 0);
 const Pe = present(eightAns, "eight");
 ok("单测八维在未答九型本能时仍能计算栈", Pe.fnDone >= 20 && Pe.R.ts.length === 16);
+
+
+// 64-type Jungus subtype module checks
+const baseEight: Ans = complete("eight", (q) => (q.g === "ob" || q.g === "ha" ? 0 : 0));
+const flipSub: Ans = { ...baseEight };
+for (const q of questionsFor("eight")) if (q.g === "ob" || q.g === "ha") flipSub[q.id] = 1;
+for (const sp of SP) flipSub[sp.id] = 1;
+const rBase = score(baseEight, "eight");
+const rFlip = score(flipSub, "eight");
+eq("亚型题零回灌八维功能分", rBase.f, rFlip.f);
+eq("亚型题零回灌八维轴分", rBase.ax, rFlip.ax);
+eq("亚型题零回灌八维类型栈分", rBase.ts, rFlip.ts);
+
+const pickIntp = (q: Item, wantOB: string, wantHA: string): number => {
+  if (q.g === "ob") return Math.max(0, q.o.findIndex(([k]) => k === wantOB));
+  if (q.g === "ha") return Math.max(0, q.o.findIndex(([k]) => k === wantHA));
+  const stack = TYPES["INTP"];
+  const idx = q.o.findIndex(([k]) => stack.slice(0, 2).includes(k) || k === "Ji" || k === "Jd");
+  return idx >= 0 ? idx : 0;
+};
+const subOA = present(complete("eight", (q) => pickIntp(q, "O", "A")), "eight");
+ok("明确 O+A 时生成 64 型后缀 OA", subOA.subLocked && subOA.subCode === "OA" && subOA.code64 === "INTP-OA" && subOA.code === "INTP-OA", { subLocked: subOA.subLocked, subCode: subOA.subCode, code64: subOA.code64, code: subOA.code });
+const subBH = present(complete("eight", (q) => pickIntp(q, "B", "H")), "eight");
+ok("明确 B+H 时生成 64 型后缀 BH", subBH.subLocked && subBH.subCode === "BH" && subBH.code64 === "INTP-BH", { subLocked: subBH.subLocked, subCode: subBH.subCode, code64: subBH.code64 });
+
+let tieIdx = 0;
+const subTieAns: Ans = complete("subtype", (q) => {
+  const k = q.g === "ob" ? (tieIdx++ % 2 === 0 ? "O" : "B") : (tieIdx++ % 2 === 0 ? "A" : "H");
+  return Math.max(0, q.o.findIndex(([okKey]) => okKey === k));
+});
+const subTie = present(subTieAns, "subtype");
+const rTie = buildReading(subTie)!;
+ok("单测亚型不泄漏八维/九型/本能", subTie.showSubtype && !subTie.showEight && !subTie.showEnnea && !subTie.showInstinct);
+ok("亚型分差接近时标为未定并附依据", !subTie.subLocked && /未定|未锁|未达/.test(subTie.subEvidence) && rTie.blocks.some((b) => b.id === "subtype-open"), { subEvidence: subTie.subEvidence, blocks: rTie.blocks.map((b) => b.id) });
+
+ok("4 亚型档案齐全", ["OH", "OA", "BH", "BA"].every((k) => !!SUBTYPE_4_PROFILES[k]));
+ok("16 功能亚型档案齐全（含 Fe-A / Fi-H）", Object.keys(FUNC16_PROFILES).length === 16 && !!FUNC16_PROFILES["Fe-A"] && !!FUNC16_PROFILES["Fi-H"]);
+ok("8 互动模式档案齐全", ["JBH", "JOH", "JBA", "JOA", "PBH", "POH", "PBA", "POA"].every((k) => !!INTERACTION_PROFILES[k]));
+const allSubText = [
+  ...Object.values(SUBTYPE_4_PROFILES).flatMap((x) => [x.title, x.summary, x.ob, x.ha, x.watch]),
+  ...Object.values(FUNC16_PROFILES).flatMap((x) => [x.name, x.text]),
+  ...Object.values(INTERACTION_PROFILES).flatMap((x) => [x.name, x.text]),
+].join("\n");
+ok("亚型文案无免责/模棱两可套话", !/仅供参考|不要当成诊断|非必然|也许/.test(allSubText));
 
 console.log(failed ? `\n${failed} failed` : "\nall tests passed");
 if (failed) process.exit(1);

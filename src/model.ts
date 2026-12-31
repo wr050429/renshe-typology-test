@@ -8,12 +8,14 @@ export type Item = {
   c?: number;
   tier?: "expand";
   ctx?: string; // 场景维度标签（日常/压力/工作与私下/熟人与外人/社会化伪装）
+  fn?: string;  // 亚型题对应的具体功能（Se/Si/Ne/Ni/Te/Ti/Fe/Fi），合测/八维下优先加权用户自身主辅功能
 };
 export type Ans = Record<string, number | string>;
 export type PItem = { id: string; a: string; b: string; s: string; o: [string, string][] };
 export type AProbe = { id: string; tag: string; pairs: string[]; s: string; o: [string, string][] };
+export type SProbe = { id: string; dim: "ob" | "ha"; fn: string; s: string; o: [string, string][] };
 export type Fact = { label: string; value: string };
-export type Mode = "all" | "eight" | "ennea" | "instinct";
+export type Mode = "all" | "eight" | "subtype" | "ennea" | "instinct";
 
 // 完整题库：all 模式走核心题（tier !== "expand"）+ 自适应追问，约 75 题；
 // 单测模式（eight / ennea / instinct）自动包含 expand 扩充题，保留所有旧题 ID 兼容。
@@ -590,7 +592,138 @@ export const Q: Item[] = [
     ["so","长期被晾在群体边缘，找不到自己能参与和发声的位置"],
     ["sx","生活变成温吞水，既没有炽热的连接也没有让人上头的事"]
   ]},
+
+  // === 荣格斯 64 型亚型：感知 O（主体/场独立）vs B（背景/场依存）ob1-ob10（严格功能内比较，不计入16型主分）===
+  {id:"ob1",g:"ob",fn:"Se",ctx:"日常",s:"同样是靠五感感受当下现场，你更自然被什么吸住？",o:[
+    ["O","剥掉杂乱背景，直接锁定眼前最扎眼的那个焦点物件、具体质感或动作细节"],
+    ["B","把整个现场的声音、光线、人群站位和气氛打包一起吸收，靠整体舞台感顺势融入"]
+  ]},
+  {id:"ob2",g:"ob",fn:"Si",ctx:"日常",s:"同样是靠熟悉秩序让自己安稳，哪种方式更让你真正踏实？",o:[
+    ["O","把作息、流程、摆放和步骤守得精确具体，按固定规章一项项重复才稳"],
+    ["B","不用把细节卡得那么死，只要人待在熟悉、顺手、跟环境合拍的大致舒适区里就安心"]
+  ]},
+  {id:"ob3",g:"ob",fn:"Ne",ctx:"日常",s:"同样是脑子向外发散想新点子，你冒出来的东西更常长什么样？",o:[
+    ["O","抽离眼前的具体场景，盯着事物本身的特征提炼新概念、新分类或反常规玩法"],
+    ["B","顺着当前语境把好几件看似毫不相干的事串联起来，织成一张发散的故事联想网"]
+  ]},
+  {id:"ob4",g:"ob",fn:"Ni",ctx:"日常",s:"同样是直觉收束出一个深层判断，它在你脑子里的形态更像？",o:[
+    ["O","剥掉无关外壳，突然顿悟出一个独立于当下环境的本质原型或确定愿景"],
+    ["B","在脑中搭出一张把人和背景全都牵连进去的全局棋局，看清各方位置与整体蓝图"]
+  ]},
+  {id:"ob5",g:"ob",ctx:"文化伪装",s:"在职场或长辈面前你也许学会了「先看场子顾全局」，但回到完全没人盯着、不用配合谁的私下观察里，你眼睛和脑子最先自动落在哪？",o:[
+    ["O","直接抓出画面或事情里最核心的那个独立主体，旁边的背景细节经常自动虚化"],
+    ["B","天然连同周围环境、气氛和前后背景一起收进来，单看孤立主体反而觉得信息不全"]
+  ]},
+  {id:"ob6",g:"ob",ctx:"熟人与外人",s:"看完一场演出、一次聚会或一段视频，你回头给熟人复述时，最先脱口而出的通常是？",o:[
+    ["O","主角本身的几个鲜明特征、高光动作或核心本质，背景和配角不太提"],
+    ["B","当时的整体氛围、周围人的反应和整个场域流动的感觉，主角是嵌在场子里的"]
+  ]},
+  {id:"ob7",g:"ob",fn:"Se",tier:"expand",ctx:"工作与私下",s:"亲手体验一样新工具、新美食或新运动时（Se），你更享受？",o:[
+    ["O","把这件东西本身的精确手感、味道层次和物理极限摸透"],
+    ["B","它在当下这个空间、天气和身边人的互动里带出来的整体临场感"]
+  ]},
+  {id:"ob8",g:"ob",fn:"Si",tier:"expand",ctx:"压力",s:"生活节奏被打乱、心里发慌时（Si），你最本能用来找回稳态的是？",o:[
+    ["O","严格按自己那套精确时间表和固定步骤一步步执行回来"],
+    ["B","先退回熟悉温暖的环境氛围里窝着，不苛求精确步骤，感觉对了就稳"]
+  ]},
+  {id:"ob9",g:"ob",fn:"Ne",tier:"expand",ctx:"工作与私下",s:"跟人头脑风暴一个新选题时（Ne），你更常做的动作是？",o:[
+    ["O","给某个现象重新下定义、造一个干净漂亮的新概念框架"],
+    ["B","不断抛出「这让我联想到某段经历/某个故事」，把不同背景的线索接在一起"]
+  ]},
+  {id:"ob10",g:"ob",fn:"Ni",tier:"expand",ctx:"压力",s:"坚持一个长期方向却遭到周围质疑时（Ni），你心里的底气更来自？",o:[
+    ["O","心里那个清晰不可动摇的本质愿景——就算环境全变，这个核心原型本身是对的"],
+    ["B","脑中那盘把环境、时机和各方牵制全算进去的全局推演——只要大盘结构没破就稳"]
+  ]},
+
+  // === 荣格斯 64 型亚型：判断 A（分析/方正/跨场合一致）vs H（整体/圆融/场域适应）ha1-ha10（严格功能内比较，不计入16型主分）===
+  {id:"ha1",g:"ha",fn:"Te",ctx:"工作与私下",s:"同样是为了把外部事情做成（与照顾情绪无关），你更信任哪一种推进方式？",o:[
+    ["A","先把目标、标准和线性步骤定清楚，按部就班坚定执行并盯紧每个节点"],
+    ["H","盯死最终结果但手段高度灵活，看环境实时反馈随时绕弯改道，能达成目的就行"]
+  ]},
+  {id:"ha2",g:"ha",fn:"Ti",ctx:"工作与私下",s:"同样是自己独立把一件事想通（与迎合人无关），你的推理习惯更像？",o:[
+    ["A","先立住清晰的定义和基本公理，自上而下演绎出跨场景无例外的一套硬结论"],
+    ["H","从不同情境里攒具体证据和数据，边观察边动态修正模型，不迷信跨场景一刀切的公理"]
+  ]},
+  {id:"ha3",g:"ha",fn:"Fe",ctx:"熟人与外人",s:"同样是在乎情感互动与关系回应，你更真实的相处模式是？",o:[
+    ["A","按自己独立的情感标准跟极少数亲密对象直给对等，不靠融入大群体找平衡"],
+    ["H","天然把群体规范和各方期待纳入考量，在多方关系里协调出整体舒服的和谐感"]
+  ]},
+  {id:"ha4",g:"ha",fn:"Fi",ctx:"熟人与外人",s:"同样是守着自己内心那套价值与归属，你这套原则的根更来自？",o:[
+    ["A","完全靠个人独立反思立起来的私人底线，与外部传统和群体叙事保持清晰界线"],
+    ["H","从家族、历史、母文化或珍视的共同体叙事里吸收沉淀，在内心重组为自己的传承归属"]
+  ]},
+  {id:"ha5",g:"ha",ctx:"文化伪装",s:"在人情社会里大家都学过「看场合圆融变通」，但如果完全不用顾及领导、长辈或外人眼光，你私下做判断时更顺手的是？",o:[
+    ["A","一把尺子量到底：同一个标准换个场合、换个人也一样算数，逼我见人下菜碟反而别扭消耗"],
+    ["H","本来就不觉得存在一刀切的死标准：把具体语境、关系和后果全揉在一起综合权衡才觉得合理"]
+  ]},
+  {id:"ha6",g:"ha",ctx:"压力",s:"一条你平时认同的原则，在一个特殊熟人或特殊处境里显得太硬、会让局面很难看（且没人监督），你内心真实的倾向是？",o:[
+    ["A","原则就是用来在难的时候守的，为了特殊情况开一次口子，整套标准就松了"],
+    ["H","死守条文把活生生的处境搞崩才叫不合理，根据当下整体情况灵活变通才是真懂事理"]
+  ]},
+  {id:"ha7",g:"ha",fn:"Te",tier:"expand",ctx:"压力",s:"执行计划中途遇到规则卡壳或突发阻碍（Te），你更常怎么破局？",o:[
+    ["A","按流程把卡点逐条排查修直，确保整条执行链条依然规范透明、可复制"],
+    ["H","只要最终结果能落地，换条间接绕路、借势变通或临时改打法完全没心理负担"]
+  ]},
+  {id:"ha8",g:"ha",fn:"Ti",tier:"expand",ctx:"日常",s:"发现一个反例冲击了你原本深信的逻辑判断（Ti），你的典型反应是？",o:[
+    ["A","先检查反例本身的定义和前提是不是偷换了概念，若真推翻公理就从头重建整套严密体系"],
+    ["H","直接把新数据喂进模型，给原结论加上适用条件边界，本来就只存在特定情境下的最优解"]
+  ]},
+  {id:"ha9",g:"ha",fn:"Fe",tier:"expand",ctx:"文化伪装",s:"你在关系里表达关心和建立联结（Fe），哪一种状态最让你觉得对劲、不累？",o:[
+    ["A","跟一两个真正对频的人直来直去、深度交心，不喜欢在多人局里为了表面和气打太极"],
+    ["H","让一整圈人都觉得被照应到、各安其位，哪怕需要我顺着不同人的性格微调说话方式"]
+  ]},
+  {id:"ha10",g:"ha",fn:"Fi",tier:"expand",ctx:"日常",s:"面对传统习俗、母文化或上一代传下来的价值观念（Fi），你内心的真实体感更像？",o:[
+    ["A","天然保持审视距离，只有经我自己独立验证过、完全贴合个人本心的部分才会留下"],
+    ["H","就算不盲从外在形式，心里依然对某些厚重的历史脉络、故土或群体精神有极深的内在共鸣"]
+  ]},
 ];
+
+// === 荣格斯亚型自适应追问池（SP）：按用户的核心感知/判断功能精准定向追问（最多4题）===
+export const SP: SProbe[] = [
+  {id:"sp1",dim:"ob",fn:"Se",s:"同样是享受当下感官现场，哪种时刻更让你觉得「过瘾」？",o:[
+    ["O","注意力像聚光灯一样死锁在眼前某一个极具冲击力的细节、动作或质感上"],
+    ["B","整个人彻底融进周遭的灯光、声浪和人群氛围里，跟着全场的脉动走"]
+  ]},
+  {id:"sp2",dim:"ob",fn:"Si",s:"换到一个新环境生活一阵子，你更先恢复哪一样？",o:[
+    ["O","把精确的时间表、物品摆放坐标和固定操作习惯一丝不苟地重建出来"],
+    ["B","把屋子和周边摸熟，营造出一个大致顺心、身体放松的熟悉氛围就行"]
+  ]},
+  {id:"sp3",dim:"ob",fn:"Ne",s:"你平时脑洞大开时，更常收获哪种快感？",o:[
+    ["O","剥离具体背景，把某类事物的核心属性抽象成一个前所未有的新概念"],
+    ["B","把几个原本毫不搭界的故事、典故和眼前景象神奇地串成一张大网"]
+  ]},
+  {id:"sp4",dim:"ob",fn:"Ni",s:"你在心里推演一件事的未来走向，画面更接近？",o:[
+    ["O","剥掉琐碎环境噪音后，剩下那一个清晰锋利、非如此不可的核心原型"],
+    ["B","一张多方势力、环境趋势和暗线彼此牵动的动态全局蓝图"]
+  ]},
+  {id:"sp5",dim:"ha",fn:"Te",s:"在没人替你背书的情况下要拿下一个硬目标，你骨子里更信？",o:[
+    ["A","把路线图、指标和每一步规范卡死，靠纪律和线性执行稳稳推过去"],
+    ["H","先动起来拿一手反馈，顺势借力、随时换招，黑猫白猫能抓到结果就是好招"]
+  ]},
+  {id:"sp6",dim:"ha",fn:"Ti",s:"如果必须二选一，你心里更认同哪种「真懂了」？",o:[
+    ["A","能从寥寥几条基本公理严密推导出全部结论，跨场景零例外"],
+    ["H","见过足够多真实案例与边界数据，能按具体情境灵活调参给出最准判断"]
+  ]},
+  {id:"sp7",dim:"ha",fn:"Fe",s:"剥掉客套礼貌后，你真正渴望的情感正向反馈来自？",o:[
+    ["A","某几个我精挑细选的亲密对象，彼此坦诚直给、情感天平清晰对等"],
+    ["H","身处一个整体氛围融洽、彼此体面照应的关系网络里，大家都舒服"]
+  ]},
+  {id:"sp8",dim:"ha",fn:"Fi",s:"当你内心产生一股很强的「这事值得守下去」的笃定感，它更常源自？",o:[
+    ["A","纯粹忠于我自己独立长出来的个人准则，哪怕跟所有传统和周围人都相反"],
+    ["H","在内心接续了某种超越个人、历久弥新的文化、家族或共同体精神脉络"]
+  ]},
+];
+
+export const INTERACTION_META: Record<string, { name: string; brief: string }> = {
+  JBH: { name: "灵活效能型", brief: "对外圆融务实、对内看全局棋局，擅长在复杂环境里具体问题具体分析并把事办成。" },
+  JOH: { name: "圆融自持型", brief: "内心守着独立清晰的自持内核或原型，对外则懂得因势利导、灵活协调，内外兼修。" },
+  JBA: { name: "周全践行型", brief: "对环境和全景细节敏感，同时坚持清晰的跨场合标准与稳定执行，是极可靠的践行者。" },
+  JOA: { name: "计划规则型", brief: "目标、原则与内在秩序高度一致，计划性与系统性最强，认准标准后跨场景稳定推进。" },
+  PBH: { name: "变通适应型", brief: "善于捕捉现场氛围与联想网络，判断上随情境和证据动态更新，在复杂局面里周转自如。" },
+  POH: { name: "求同寻趣型", brief: "对外直击新奇对象或概念，内在判断温和归纳、留有余地，在热爱领域极有感染力。" },
+  PBA: { name: "情境表达型", brief: "敏锐吸收整体场域与故事脉络，同时守着清晰独立的内在原则或演绎体系，创造力极强。" },
+  POA: { name: "自我风格型", brief: "剥离背景直击主体、跨场合坚持独立一致的内在尺子，纯粹鲜明，最适合简洁与新奇场域。" },
+};
 
 // 一致性/反巴纳姆成对校验（只做诊断提醒，不污染主分）
 export const CONSISTENCY_PAIRS: [string, string, string, string][] = [
@@ -789,7 +922,7 @@ export const AXOF: Record<string, string> = { Ne: "NeSi", Si: "NeSi", Ni: "NiSe"
 export const AXN: Record<string, string> = { NeSi: "Ne-Si 轴", NiSe: "Ni-Se 轴", TiFe: "Ti-Fe 轴", TeFi: "Te-Fi 轴" };
 export const EN = ["e1","e2","e3","e4","e5","e6","e7","e8","e9"];
 export const INS = ["sp", "so", "sx"];
-export const GL: Record<string, string> = { f: "八维", a: "八维·二选一", d: "八维·方向", x: "八维·先后", ap: "八维·追问", e: "九型", i: "本能" };
+export const GL: Record<string, string> = { f: "八维", a: "八维·二选一", d: "八维·方向", x: "八维·先后", ap: "八维·追问", ob: "亚型·主体/背景", ha: "亚型·方正/圆融", sp: "亚型·追问", e: "九型", i: "本能" };
 
 // 解析答案：支持 number（直接选，权重 1.0）、"ctx:N"（看情况后选自然默认，权重 0.75）、"other:..."、"none"、"idk"、"fun"/"comfy"
 export function parsePick(a: number | string | undefined): { idx: number | null; weight: number; isCtx: boolean; isOther: boolean } {
@@ -818,6 +951,10 @@ export function includesEightProbes(mode: Mode): boolean {
   return mode === "all" || mode === "eight";
 }
 
+export function includesSubtypeProbes(mode: Mode): boolean {
+  return mode === "all" || mode === "eight" || mode === "subtype";
+}
+
 export function score(ans: Ans, mode: Mode = "all") {
   const allow = MODE_GROUPS[mode];
   // 分离 f (4选1) 与 a (2选1) 的计数，消除基线倾斜！
@@ -829,6 +966,8 @@ export function score(ans: Ans, mode: Mode = "all") {
   const ir: Record<string, number> = {}; const im: Record<string, number> = {}; const ia: Record<string, number> = {}; const is: Record<string, number> = {};
   let idk = 0, idkC = 0, fun = 0, comfy = 0, styE = 0, done = 0;
   let noneCnt = 0, ctxCnt = 0, otherCnt = 0;
+  const subRaw: Record<string, number> = { O: 0, B: 0, A: 0, H: 0 };
+  let nOB = 0, nHA = 0;
 
   const activeItems = questionsFor(mode);
   const activeIds = new Set(activeItems.map((q) => q.id));
@@ -861,6 +1000,10 @@ export function score(ans: Ans, mode: Mode = "all") {
       if (p.idx !== null && q.o[p.idx]) att[q.o[p.idx][0]] += p.weight;
     } else if (q.g === "x") {
       if (p.idx !== null && q.o[p.idx]) att["x" + q.o[p.idx][0]] += p.weight;
+    } else if (q.g === "ob") {
+      if (p.idx !== null && q.o[p.idx]) { subRaw[q.o[p.idx][0]] += p.weight; nOB++; }
+    } else if (q.g === "ha") {
+      if (p.idx !== null && q.o[p.idx]) { subRaw[q.o[p.idx][0]] += p.weight; nHA++; }
     } else if (q.g === "i") {
       if (a === "idk") { q.o.forEach((o: [string, string]) => { im[o[0]] = (im[o[0]] || 0) + 1; }); continue; }
       q.o.forEach((o: [string, string]) => { ia[o[0]] = (ia[o[0]] || 0) + 1; if (a === "none") { ir[o[0]] = (ir[o[0]] || 0) + 1; isum[o[0]] = (isum[o[0]] || 0) - 0.25; } });
@@ -893,6 +1036,8 @@ export function score(ans: Ans, mode: Mode = "all") {
       }
     }
   }
+
+  // 亚型分在 ts 排完后按用户自身核心功能加权计算（仍严格零回灌 16 型主分！）
 
   // 分离计算 f（基线25%，缩放到 0-100）与 a（基线50%，缩放到 0-100），再按平滑先验融合
   const f: Record<string, number> = {};
@@ -951,6 +1096,45 @@ export function score(ans: Ans, mode: Mode = "all") {
     return { t, s: TYPES[t], v: Math.round(v * 10) / 10 };
   }).sort((x: { v: number }, y: { v: number }) => y.v - x.v);
 
+  // 荣格斯 64 型亚型计分（严格零回灌 16 型主分）：合测/八维下按用户主辅 P/J 功能加权对应功能内比较题，避免影子功能题干扰！
+  const mainP = ts[0]?.s.slice(0, 2).find((x) => "NS".includes(x[0])) || "";
+  const mainJ = ts[0]?.s.slice(0, 2).find((x) => "TF".includes(x[0])) || "";
+  const hasStack = (mode === "all" || mode === "eight") && Boolean(mainP && mainJ);
+  const subW: Record<string, number> = { O: 0, B: 0, A: 0, H: 0 };
+  let subNOB = 0, subNHA = 0;
+  for (const q of Q) {
+    if ((q.g !== "ob" && q.g !== "ha") || !allow.includes(q.g)) continue;
+    if (!activeIds.has(q.id) && mode === "all") continue;
+    const p = parsePick(ans[q.id]);
+    if (p.idx === null || !q.o[p.idx]) continue;
+    let mult = 1.0;
+    if (hasStack) {
+      if (!q.fn) mult = q.ctx === "文化伪装" ? 1.5 : 1.2;
+      else if (q.fn === mainP || q.fn === mainJ) mult = 2.6;
+      else mult = 0.25;
+    } else if (q.ctx === "文化伪装") {
+      mult = 1.35;
+    }
+    subW[q.o[p.idx][0]] += mult * p.weight;
+    if (q.g === "ob") subNOB++; else subNHA++;
+  }
+  if (includesSubtypeProbes(mode)) {
+    for (const sp of SP) {
+      const p = parsePick(ans[sp.id]);
+      if (p.idx === null || !sp.o[p.idx]) continue;
+      const mult = hasStack && (sp.fn === mainP || sp.fn === mainJ) ? 2.4 : 1.4;
+      subW[sp.o[p.idx][0]] += mult * p.weight;
+      if (sp.dim === "ob") subNOB++; else subNHA++;
+    }
+  }
+  const obSum = subW.O + subW.B;
+  const haSum = subW.A + subW.H;
+  const subO = obSum > 0 ? Math.round(100 * (subW.O + 0.75) / (obSum + 1.5)) : 50;
+  const subB = 100 - subO;
+  const subA = haSum > 0 ? Math.round(100 * (subW.A + 0.75) / (haSum + 1.5)) : 50;
+  const subH = 100 - subA;
+  const sub = { O: subO, B: subB, A: subA, H: subH, nOB: subNOB, nHA: subNHA };
+
   // 一致性检验
   let consistencyHits = 0;
   for (const [id1, k1, id2, k2] of CONSISTENCY_PAIRS) {
@@ -972,7 +1156,7 @@ export function score(ans: Ans, mode: Mode = "all") {
     i: (() => { const o: Record<string, number> = {}; INS.forEach((k: string) => { o[k] = ia[k] ? Math.max(0, Math.round(100 * (isum[k] || 0) / ia[k])) : 0; }); return o; })(),
     ia, is, il, inn: ir, ik: im,
     idk, idkC, fun, comfy, styE, done,
-    noneCnt, ctxCnt, otherCnt, consistencyHits,
+    noneCnt, ctxCnt, otherCnt, consistencyHits, sub,
   };
 }
 
@@ -983,15 +1167,17 @@ export const GAP = 15;
 export const AGES = ["18 岁以下", "18–22", "23–29", "30 及以上"];
 
 export const MODE_GROUPS: Record<Mode, string[]> = {
-  all: ["f", "a", "d", "x", "e", "i"],
-  eight: ["f", "a", "d", "x"],
+  all: ["f", "a", "d", "x", "ob", "ha", "e", "i"],
+  eight: ["f", "a", "d", "x", "ob", "ha"],
+  subtype: ["ob", "ha"],
   ennea: ["e"],
   instinct: ["i"],
 };
 
 export const MODE_META: Record<Mode, { title: string; short: string; heading: string; subtitle: string; filePrefix: string }> = {
   all: { title: "完整合测", short: "合测", heading: "人设类型学合测 · 轴向版", subtitle: "Specimen personae · 八维 × 九型 × 本能", filePrefix: "人设合测" },
-  eight: { title: "单测八维", short: "八维", heading: "人设类型学 · 单测八维", subtitle: "Specimen personae · 八维", filePrefix: "人设单测八维" },
+  eight: { title: "单测八维", short: "八维", heading: "人设类型学 · 单测八维（含64型亚型）", subtitle: "Specimen personae · 八维 × 64型亚型", filePrefix: "人设单测八维" },
+  subtype: { title: "单测亚型", short: "亚型", heading: "人设类型学 · 单测64型亚型", subtitle: "Specimen personae · 主体/背景 O-B × 方正/圆融 A-H", filePrefix: "人设单测亚型" },
   ennea: { title: "单测九型", short: "九型", heading: "人设类型学 · 单测九型", subtitle: "Specimen personae · 九型", filePrefix: "人设单测九型" },
   instinct: { title: "单测本能", short: "本能", heading: "人设类型学 · 单测本能", subtitle: "Specimen personae · 本能", filePrefix: "人设单测本能" },
 };
@@ -1010,6 +1196,7 @@ export function answersForMode(ans: Ans, mode: Mode): Ans {
   const allow = new Set<string>();
   questionsFor(mode).forEach((q: Item) => { allow.add(q.id); allow.add(q.id + "_l"); });
   if (includesEightProbes(mode)) AP.forEach((p: AProbe) => allow.add(p.id));
+  if (includesSubtypeProbes(mode)) SP.forEach((p: SProbe) => allow.add(p.id));
   if (includesPlayoffs(mode)) PO.forEach((p: PItem) => allow.add(p.id));
   const out: Ans = {};
   Object.keys(ans).forEach((k: string) => { if (allow.has(k)) out[k] = ans[k]; });
@@ -1085,6 +1272,35 @@ export function selectEightProbes(R: Score, mode: Mode, fnDone: number): AProbe[
   return picked;
 }
 
+// 按 O/B 与 H/A 分差自动挑选亚型追问（结合已判出的核心感知/判断功能，最多 4 题）
+export function selectSubtypeProbes(R: Score, mode: Mode): SProbe[] {
+  if (!includesSubtypeProbes(mode)) return [];
+  const { O, B, A, H, nOB, nHA } = R.sub;
+  const needOB = nOB >= 4 && Math.abs(O - B) < 18;
+  const needHA = nHA >= 4 && Math.abs(A - H) < 18;
+  if (!needOB && !needHA) return [];
+
+  const topStack = R.ts[0]?.s || ["Ne", "Ti", "Fe", "Si"];
+  const mainP = topStack.slice(0, 2).find((x) => "NS".includes(x[0])) || "Ne";
+  const mainJ = topStack.slice(0, 2).find((x) => "TF".includes(x[0])) || "Ti";
+  const out: SProbe[] = [];
+  if (needOB) {
+    const exact = SP.find((p) => p.dim === "ob" && p.fn === mainP);
+    if (exact) out.push(exact);
+    if (mode === "subtype") {
+      SP.filter((p) => p.dim === "ob" && p !== exact).slice(0, 1).forEach((p) => out.push(p));
+    }
+  }
+  if (needHA) {
+    const exact = SP.find((p) => p.dim === "ha" && p.fn === mainJ);
+    if (exact) out.push(exact);
+    if (mode === "subtype") {
+      SP.filter((p) => p.dim === "ha" && p !== exact).slice(0, 1).forEach((p) => out.push(p));
+    }
+  }
+  return out.slice(0, 4);
+}
+
 export type TriPart = { k: string; v: number; lock: boolean; alt: string };
 
 export type Presentation = {
@@ -1095,6 +1311,7 @@ export type Presentation = {
   done: number;
   unansweredMain: number;
   showEight: boolean;
+  showSubtype: boolean;
   showEnnea: boolean;
   showInstinct: boolean;
   heading: string;
@@ -1112,6 +1329,19 @@ export type Presentation = {
   note: string;
   eightEvidence: string;
   needEightProbes: AProbe[];
+  needSubtypeProbes: SProbe[];
+  obWinner: "O" | "B" | "";
+  haWinner: "A" | "H" | "";
+  obLocked: boolean;
+  haLocked: boolean;
+  subLocked: boolean;
+  subCode: string;
+  code64: string;
+  interCode: string;
+  interName: string;
+  subStack: string;
+  subEvidence: string;
+  subFacts: Fact[];
   gapO: number;
   gapW: number;
   auxLow: boolean;
@@ -1164,6 +1394,7 @@ export function present(raw: Ans, mode: Mode, age: string = ""): Presentation {
   const activeQ = questionsFor(mode);
   const R = score(ans, mode);
   const showEight = mode === "all" || mode === "eight";
+  const showSubtype = mode === "all" || mode === "eight" || mode === "subtype";
   const showEnnea = mode === "all" || mode === "ennea";
   const showInstinct = mode === "all" || mode === "instinct";
   const unansweredMain = activeQ.filter((q: Item) => ans[q.id] === undefined).length;
@@ -1179,6 +1410,49 @@ export function present(raw: Ans, mode: Mode, age: string = ""): Presentation {
   const gapW = Math.round((top.v - twin.v) * 10) / 10;
   const locked = showEight && fnDone >= minFnUnlock && gapO >= 4.5 && gapW >= 2.5;
   const needEightProbes = showEight ? selectEightProbes(R, mode, fnDone) : [];
+  const needSubtypeProbes = showSubtype ? selectSubtypeProbes(R, mode) : [];
+
+  // === 荣格斯 64 型亚型归纳（严格不回灌 16 型主分）===
+  const minSub = mode === "subtype" ? 6 : 4;
+  const obGap = Math.abs(R.sub.O - R.sub.B);
+  const haGap = Math.abs(R.sub.A - R.sub.H);
+  const obLocked = showSubtype && R.sub.nOB >= minSub && obGap >= 15;
+  const haLocked = showSubtype && R.sub.nHA >= minSub && haGap >= 15;
+  const subLocked = obLocked && haLocked;
+  const obWinner: "O" | "B" | "" = obLocked ? (R.sub.O >= R.sub.B ? "O" : "B") : "";
+  const haWinner: "A" | "H" | "" = haLocked ? (R.sub.A >= R.sub.H ? "A" : "H") : "";
+  const obBest: "O" | "B" = R.sub.O >= R.sub.B ? "O" : "B";
+  const haBest: "A" | "H" = R.sub.A >= R.sub.H ? "A" : "H";
+  const subCode = !showSubtype ? "" : (R.sub.nOB < minSub && R.sub.nHA < minSub) ? "" : `${obWinner || "?"}${haWinner || "?"}`;
+  const mainP = top.s.slice(0, 2).find((x) => "NS".includes(x[0])) || top.s[0];
+  const mainJ = top.s.slice(0, 2).find((x) => "TF".includes(x[0])) || top.s[1];
+  const pTag = obWinner ? `${mainP}-${obWinner}` : `${mainP}-?`;
+  const jTag = haWinner ? `${mainJ}-${haWinner}` : `${mainJ}-?`;
+  const subStack = showEight && showSubtype && fnDone >= minFnUnlock
+    ? top.s.map((fn, idx) => idx < 2 ? (fn === mainP ? pTag : jTag) : fn).join(" · ")
+    : "";
+  const code64 = showEight && locked && subLocked ? `${top.t}-${obWinner}${haWinner}`
+    : (showEight && locked && (obLocked || haLocked)) ? `${top.t}-${subCode}`
+    : (showEight && locked) ? top.t : "";
+  const interCode = showEight && locked && subLocked ? `${top.t[3]}${obWinner}${haWinner}` : "";
+  const interName = interCode && INTERACTION_META[interCode] ? `${interCode} · ${INTERACTION_META[interCode].name}` : "";
+
+  let subEvidence = "";
+  if (showSubtype && (R.sub.nOB >= minSub || R.sub.nHA >= minSub)) {
+    const obPart = R.sub.nOB < minSub ? `感知 O/B 有效题数不足（${R.sub.nOB}/${minSub}）`
+      : obLocked ? `感知锁定 ${obWinner}（O ${R.sub.O} vs B ${R.sub.B}，差 ${obGap} 分）`
+      : `感知 O（${R.sub.O}）与 B（${R.sub.B}）仅差 ${obGap} 分未锁，略偏 ${obBest}`;
+    const haPart = R.sub.nHA < minSub ? `判断 A/H 有效题数不足（${R.sub.nHA}/${minSub}）`
+      : haLocked ? `判断锁定 ${haWinner}（A ${R.sub.A} vs H ${R.sub.H}，差 ${haGap} 分）`
+      : `判断 A（${R.sub.A}）与 H（${R.sub.H}）仅差 ${haGap} 分未锁，略偏 ${haBest}`;
+    const formNote = showEight && fnDone >= minFnUnlock ? `；对应功能形态：${pTag} / ${jTag}` : "";
+    subEvidence = `${obPart}；${haPart}${formNote}。`;
+  }
+  const subFacts: Fact[] = showSubtype ? [
+    { label: "感知 O/B", value: R.sub.nOB >= minSub ? `${obLocked ? obWinner + "（已锁）" : "未锁（O " + R.sub.O + " / B " + R.sub.B + "）"}` : `样本不足（${R.sub.nOB}/${minSub}）` },
+    { label: "判断 A/H", value: R.sub.nHA >= minSub ? `${haLocked ? haWinner + "（已锁）" : "未锁（A " + R.sub.A + " / H " + R.sub.H + "）"}` : `样本不足（${R.sub.nHA}/${minSub}）` },
+    ...(interName ? [{ label: "互动模式", value: interName }] : []),
+  ] : [];
 
   // 基于实际作答的明确证据句（零叠甲）
   let eightEvidence = "";
@@ -1196,8 +1470,8 @@ export function present(raw: Ans, mode: Mode, age: string = ""): Presentation {
   }
 
   const mbti = !showEight ? "" : fnDone < minFnUnlock ? `八维有效作答 ${fnDone}/${fnTotal}，样本不足` : locked ? `${top.t}（${top.s.join("-")}）` : gapO >= 4.5 ? `${top.t} / ${twin.t}（主辅先后接近）` : `${top.t} / ${other.t}（分差 ${gapO}）`;
-  const code = !showEight ? "" : fnDone < minFnUnlock ? "" : locked ? top.t : (gapO >= 4.5 ? `${top.t} / ${twin.t}` : `${top.t} / ${other.t}`);
-  const stack = !showEight ? "" : fnDone < minFnUnlock ? `八维已答 ${fnDone} / ${fnTotal}` : locked ? top.s.join(" · ") : (gapO >= 4.5 ? `${top.s.slice(0, 2).join(" / ")} 先后差 ${gapW} 分` : `${top.t} ${top.v} vs ${other.t} ${other.v}`);
+  const code = !showEight ? "" : fnDone < minFnUnlock ? "" : locked ? (code64 || top.t) : (gapO >= 4.5 ? `${top.t} / ${twin.t}` : `${top.t} / ${other.t}`);
+  const stack = !showEight ? "" : fnDone < minFnUnlock ? `八维已答 ${fnDone} / ${fnTotal}` : locked ? (subStack || top.s.join(" · ")) : (gapO >= 4.5 ? `${top.s.slice(0, 2).join(" / ")} 先后差 ${gapW} 分` : `${top.t} ${top.v} vs ${other.t} ${other.v}`);
   const note = !showEight ? "" : fnDone < minFnUnlock ? `至少有效作答 ${minFnUnlock} 题功能题才出判定` : locked ? `八维已锁定 · 领先 ${twin.t} ${gapW} 分` : (gapO >= 4.5 ? `核心双功能已锁定，仅主辅顺序接近` : `两型接近，对照下方证据判定`);
   const auxLow = showEight && fnDone >= minFnUnlock && (R.f[top.s[1]] || 0) < 25;
 
@@ -1284,6 +1558,10 @@ export function present(raw: Ans, mode: Mode, age: string = ""): Presentation {
     if (eightEvidence) sketchLines.push(`依据：${eightEvidence}`);
     sketchLines.push(`轴向：${Object.keys(AXN).map((k: string) => `${AXN[k]} ${R.ax[k]}`).join(" / ")}`);
   }
+  if (showSubtype && subEvidence) {
+    sketchLines.push(`64型亚型：${code64 || subCode || "待定"}${interName ? `（${interName}）` : ""}`);
+    sketchLines.push(`亚型依据：${subEvidence}`);
+  }
   if (showEnnea) {
     sketchLines.push(`九型：${mainTxt}${wingTxt ? `，翼：${wingTxt}` : ""}${tri ? `，三元：${tri}` : ""}`);
   }
@@ -1302,6 +1580,10 @@ export function present(raw: Ans, mode: Mode, age: string = ""): Presentation {
     outCode = eMain ? `${nm(eMain)} 号` : (cont.length ? cont.map(nm).join(" / ") : "");
     outStack = wingLocked ? wingTxt.replace("（加赛）", "") : (eMain ? "两翼接近" : "候选接近");
     outNote = eMain ? (viaPO ? "主型由加赛胜出" : "主型已锁定") : "候选分差不足 15 分，对照下方动机区分";
+  } else if (!showEight && showSubtype) {
+    outCode = subCode ? `-${subCode}` : "";
+    outStack = `O ${R.sub.O} / B ${R.sub.B} · A ${R.sub.A} / H ${R.sub.H}`;
+    outNote = subLocked ? "64型亚型已锁定" : "部分维度分差不足 15 分，见下方依据";
   } else if (!showEight && showInstinct) {
     outCode = iN >= iReadyAt ? iTxt.replace(/\?/g, "") : "";
     outStack = iTxt;
@@ -1310,9 +1592,9 @@ export function present(raw: Ans, mode: Mode, age: string = ""): Presentation {
 
   return {
     mode, R, activeQ, total: activeQ.length, done: R.done, unansweredMain,
-    showEight, showEnnea, showInstinct,
+    showEight, showSubtype, showEnnea, showInstinct,
     heading: meta.heading, subtitle: meta.subtitle, filePrefix: meta.filePrefix,
-    fnDone, fnTotal, top, twin, other, locked, mbti, code: outCode, stack: outStack, note: outNote, eightEvidence, needEightProbes, gapO, gapW, auxLow,
+    fnDone, fnTotal, top, twin, other, locked, mbti, code: outCode, stack: outStack, note: outNote, eightEvidence, needEightProbes, needSubtypeProbes, obWinner, haWinner, obLocked, haLocked, subLocked, subCode, code64, interCode, interName, subStack, subEvidence, subFacts, gapO, gapW, auxLow,
     eRank, eMain, viaPO, wingTxt, wingLocked, wingLeft, wingRight, tri, triParts, mainTxt, needPairs,
     eDone, eTotal, eReadyAt, ready, cont,
     iS, iTxt, iN, iTotal, iReadyAt, iLocked,
